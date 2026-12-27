@@ -6,12 +6,13 @@
   'use strict';
 
   var CONFIG = {
-    version: '0.2',
+    version: '0.3',
     paper: { w: 1000, h: 1200 },      // 絵の座標。保存も画像もこの座標で持つ
     players: { min: 2, max: 6, initial: 3 },
     strokes: { choices: [3, 5, 8], initial: 5 },
     ink: 2600,                        // 1画で引ける長さ（紙の幅が1000）
     peekMs: 3000,                     // 「みほん」を押して見える時間
+    judge: { near: 48, good: 0.62, funny: 0.34, dot: 60 },   // 1画の見どころ。near は見本の線からの近さ
     minStep: 4,                       // これより近い点は間引く
     nameMax: 8,
     themeMax: 24,
@@ -136,6 +137,81 @@
     return { left: d >= left ? 0 : left - d, added: true };
   }
 
+  // --- 1画ごとの反応 ---
+  var CHEERS = {
+    good: ['パチパチ！', 'じょうず！', 'いいね！', 'すごい！', 'うまい！'],
+    funny: ['ワハハ！', 'なんだこりゃ！', 'あはは！', 'おもしろい！'],
+    oh: ['おおー！', 'ほうほう', 'おっ？', 'なるほど〜']
+  };
+  function lengthOf(p) {
+    for (var i = 2, n = 0; i < p.length; i += 2) n += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    return n || 0;
+  }
+  // 線を同じ間かくの点に直す（ゆっくり描いたところに点がかたよるため）
+  function resample(p, step) {
+    var out = [[p[0], p[1]]], rest = step, x = p[0], y = p[1];
+    for (var i = 2; i < p.length; i += 2) {
+      var d = Math.hypot(p[i] - x, p[i + 1] - y);
+      while (d >= rest && d > 0) {
+        x += (p[i] - x) * rest / d; y += (p[i + 1] - y) * rest / d;
+        out.push([x, y]); d -= rest; rest = step;
+      }
+      rest -= d; x = p[i]; y = p[i + 1];
+    }
+    return out;
+  }
+  // どれだけ曲がったか（1で1回転）
+  function turns(pts) {
+    for (var i = 2, n = 0; i < pts.length; i++) {
+      var a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]) - Math.atan2(pts[i - 1][1] - pts[i - 2][1], pts[i - 1][0] - pts[i - 2][0]);
+      n += Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    }
+    return n / (Math.PI * 2);
+  }
+  // good（拍手）・funny（笑い）・oh（おおー）。
+  // probe(x, y) は見本との近さ { dist, inside }。見本を紙に出していないときは渡さず、線の形だけで決める
+  function judge(s, probe) {
+    var J = CONFIG.judge, len = lengthOf(s.p), pts = resample(s.p, 30), hit;
+    if (probe) {
+      hit = pts.filter(function (q) { var r = probe(q[0], q[1]); return r.dist <= J.near + s.w / 4 || (s.t === 'fill' && r.inside); }).length / pts.length;
+      if (len < J.dot) return hit >= 0.5 ? 'good' : 'oh';
+      return hit >= J.good ? 'good' : hit < J.funny ? 'funny' : 'oh';
+    }
+    if (len < J.dot) return 'oh';
+    var chord = Math.hypot(s.p[0] - s.p[s.p.length - 2], s.p[1] - s.p[s.p.length - 1]), t = turns(pts);
+    if (t > 2.2) return 'funny';                                 // ぐるぐる・ぐちゃぐちゃ
+    if (chord < len * 0.12 && len > 200 && t < 1.7) return 'good';  // きれいに閉じた
+    if (chord > len * 0.95 && len > 250) return 'good';          // まっすぐ
+    return ['good', 'oh', 'good', 'funny', 'oh'][Math.round(len + s.p[0]) % 5];
+  }
+
+  // --- 終わりの賞。全員に1つずつ、ちがう賞を渡す ---
+  var AWARDS = [
+    ['のびのび ロングせん しょう', function (s) { return lengthOf(s.p); }],
+    ['ぬりぬり めいじん しょう', function (s) { return s.t === 'fill' ? 1 : 0; }],
+    ['てんてん めいじん しょう', function (s) { return lengthOf(s.p) < CONFIG.judge.dot ? 1 : 0; }],
+    ['どっしり ふとせん しょう', function (s) { return s.t === 'line' && s.w > 50 ? 1 : 0; }],
+    ['ほそせん たくみ しょう', function (s) { return s.t === 'line' && s.w < 20 ? 1 : 0; }],
+    ['くるくる まわる しょう', function (s) { return Math.max(0, turns(resample(s.p, 30)) - 0.6); }]
+  ];
+  var NICE = ['ナイス アイデア しょう', 'にっこり えがお しょう', 'チームワーク しょう', 'ひらめき しょう', 'きらきら しょう', 'ドキドキ しょう'];
+  function awards(w) {
+    var rows = [], n = w.names.length, out = [], used = {}, i;
+    AWARDS.concat([['カラフル しょう', null]]).forEach(function (a, k) {
+      var v = w.names.map(function (_, i) {
+        var mine = w.strokes.filter(function (s) { return s.n === i; });
+        if (!a[1]) return Math.max(0, mine.reduce(function (set, s) { if (set.indexOf(s.c) < 0) set.push(s.c); return set; }, []).length - 1);
+        return mine.reduce(function (sum, s) { return sum + a[1](s); }, 0);
+      });
+      var total = v.reduce(function (x, y) { return x + y; }, 0);
+      if (total > 0) v.forEach(function (x, i) { if (x > 0) rows.push({ k: k, i: i, share: x / total, text: a[0] }); });
+    });
+    rows.sort(function (a, b) { return b.share - a.share || a.k - b.k || a.i - b.i; });
+    rows.forEach(function (r) { if (!out[r.i] && !used[r.k]) { out[r.i] = r.text; used[r.k] = true; } });
+    for (i = 0; i < n; i++) if (!out[i]) out[i] = NICE[(i + w.strokes.length) % NICE.length];
+    return out;
+  }
+
   function toWork(g, id, at) {
     return { v: 1, id: id, at: at, title: cut(g.theme.text.replace(/[「」]/g, ''), CONFIG.titleMax), theme: g.theme, names: g.names, strokes: g.strokes };
   }
@@ -161,7 +237,7 @@
   }
 
   return {
-    CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: SIMPLE.concat(WHO, THING), samplesFor: samplesFor, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
+    CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: SIMPLE.concat(WHO, THING), samplesFor: samplesFor, CHEERS: CHEERS, judge: judge, awards: awards, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
     createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, addStroke: addStroke, undo: undo, extend: extend,
     toWork: toWork, validWork: validWork, validGame: validGame
   };

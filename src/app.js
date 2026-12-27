@@ -37,7 +37,7 @@
     app.dataset.screen = name;
     document.querySelectorAll('.screen').forEach(function (s) { s.hidden = s.dataset.name !== name; });
     window.scrollTo(0, 0);
-    stopReplay();
+    stopReplay(); stopFinale(); hideReact();
     if (name === 'title') showTitle();
     if (name === 'setup') showSetup();
     if (name === 'gallery') showGallery();
@@ -141,6 +141,7 @@
     var names = E.samplesFor(game.theme, Dopa.samples);
     hidePeek();
     guide = names.length && prefs.mihon !== 'off' ? { color: A.sampleSheet(names, false), line: A.sampleSheet(names, true) } : null;
+    if (guide) guide.probe = A.probeFor(guide.line, guide.color);
     $('look').hidden = !guide;
   }
   function soft() { return guide && prefs.mihon === 'soft' && play.dataset.phase === 'draw'; }
@@ -156,6 +157,31 @@
   }
   function hidePeek() { clearTimeout(peekTimer); $('peek').classList.remove('on'); }
 
+  // --- 観客の反応 ---
+  var CROWD = ['ねこ', 'くま', 'うさぎ', 'いぬ', 'さる'], faces = {}, laughed = {}, cheers = 0;
+  function fillCrowd(box, mood, n) {
+    var list = faces[mood] = faces[mood] || CROWD.map(function (name) { return A.spectator(name, mood); });
+    box.textContent = '';
+    for (var i = 0; i < n; i++) {
+      var c = document.createElement('canvas'), f = list[(i + cheers) % list.length];
+      c.width = f.width; c.height = f.height; c.getContext('2d').drawImage(f, 0, 0);
+      box.appendChild(c);
+    }
+  }
+  function react(s) {
+    var kind = E.judge(s, soft() ? guide.probe : null), box = $('react'), words;
+    // 同じ人が続けて笑われないようにする
+    if (kind === 'funny' && laughed[s.n]) kind = 'oh';
+    laughed[s.n] = kind === 'funny';
+    cheers++;
+    words = E.CHEERS[kind];
+    $('react-say').textContent = words[cheers % words.length];
+    fillCrowd($('crowd'), kind, 4);
+    box.className = 'react ' + kind; void box.offsetWidth; box.classList.add('on');
+    S.react(kind);
+  }
+  function hideReact() { $('react').className = 'react'; }
+
   // --- あそぶ ---
   var game = null, starter = 0, tool = [], live = null, locked = 0;
   var paper = $('paper'), base = document.createElement('canvas'), scale = 1;
@@ -169,6 +195,7 @@
   function start() {
     game = E.createGame({ names: E.cleanNames(prefs.names, prefs.count), per: prefs.per, theme: newTheme(), first: starter });
     tool = game.names.map(function (n, i) { return { c: C.marks[i] === '#e23b32' ? 1 : [1, 7, 3, 5, 8, 9][i], w: 1, fill: false }; });
+    laughed = {};
     openPlay('reveal');
     S.theme();
   }
@@ -272,7 +299,7 @@
     try { paper.setPointerCapture(e.pointerId); } catch (x) { /* 使えない端末では何もしない */ }
     $('undo').disabled = true;
     $('flash').classList.remove('on');
-    hidePeek();
+    hidePeek(); hideReact();
     S.drawStart();
     drawPaper();
   }
@@ -298,8 +325,9 @@
     game = E.addStroke(game, live.s);
     live = null;
     S.drawEnd();
+    react(game.strokes[game.strokes.length - 1]);
     store(KEY.game, game);
-    if (E.isDone(game)) { setPhase('finish'); drawBase(); S.done(); return; }
+    if (E.isDone(game)) { setPhase('finish'); drawBase(); return; }
     drawBase();
     showTurn();
     announce();
@@ -311,10 +339,11 @@
     s.textContent = game.strokes.length ? 'つぎは' : 'さいしょは'; b.textContent = game.names[i]; s.appendChild(b); s.style.setProperty('--c', C.marks[i]);
     f.appendChild(s);
     f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
-    S.turn(i);
+    if (!game.strokes.length) S.turn(i);
   }
   function undo() {
     if (live) return;
+    hideReact();
     game = E.undo(game);
     store(KEY.game, game);
     if (play.dataset.phase === 'finish') setPhase('draw'); else showTurn();
@@ -344,9 +373,80 @@
     if (kept) works = [w].concat(works);
     saveNote = kept ? 'びじゅつかんに かざりました' : 'びじゅつかんに はいりませんでした。しゃしんに ほぞんしてね';
     starter = (starter + 1) % game.names.length;
-    openWork(w, true);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) replay();
+    finale(w);
   }
+  // --- はっぴょうかい：幕 → 描いた順に見せる → じゃーん → 賞 ---
+  var shown = null, steps = [], flying = 0;
+  function later(ms, fn) { steps.push(setTimeout(fn, ms)); }
+  function calm() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function finale(w) {
+    var f = $('finale');
+    f.dataset.step = 'closed';
+    go('finale');
+    shown = w;
+    $('finale-title').textContent = '';
+    $('awards').textContent = '';
+    $('finale-next').textContent = 'とばす';
+    showAwards(w);
+    drawFinale({ strokes: [] });
+    if (calm()) { joy(); return; }
+    S.drum(1.3);
+    later(1400, function () { f.dataset.step = 'play'; $('finale-title').textContent = w.title; });
+    later(2300, function () { playback(w, 8000, $('finale-who'), drawFinale, function () { later(500, joy); }); });
+  }
+  function drawFinale(part) { drawFramed($('finale-art'), shown, Object.assign({ noPlate: true }, part || {})); }
+  function showAwards(w) {
+    var many = w.names.length > 3;
+    $('awards').classList.toggle('many', many);
+    E.awards(w).forEach(function (text, i) {
+      var li = document.createElement('li'), mark = document.createElement('i'), body = document.createElement('span'), who = document.createElement('small');
+      mark.textContent = Array.from(w.names[i])[0]; mark.style.background = C.marks[i];
+      who.textContent = w.names[i];
+      body.appendChild(who); body.appendChild(document.createTextNode(text));
+      li.appendChild(mark); li.appendChild(body); $('awards').appendChild(li);
+    });
+  }
+  function joy() {
+    stopFinale(); stopReplay();
+    $('finale').dataset.step = 'joy';
+    $('finale-title').textContent = 'じゃーん！';
+    $('finale-next').textContent = 'つぎへ';
+    drawFinale();
+    drawHanamaru();
+    fillCrowd($('finale-crowd'), 'good', 5);
+    S.finale();
+    if (!calm()) confetti();
+    Array.prototype.forEach.call($('awards').children, function (li, i) {
+      if (calm()) li.classList.add('on'); else later(1700 + i * 550, function () { li.classList.add('on'); S.award(i); });
+    });
+  }
+  function drawHanamaru() {
+    var spiral = '', petals = '', i, a, r;
+    for (i = 0; i <= 70; i++) { a = i / 70 * Math.PI * 5; r = 3 + i * 0.47; spiral += (i ? 'L' : 'M') + (60 + Math.cos(a) * r).toFixed(1) + ' ' + (60 + Math.sin(a) * r).toFixed(1); }
+    for (i = 0; i <= 8; i++) { a = i / 8 * Math.PI * 2; petals += (i ? 'A14 14 0 0 1 ' : 'M') + (60 + Math.cos(a) * 42).toFixed(1) + ' ' + (60 + Math.sin(a) * 42).toFixed(1); }
+    $('hanamaru').innerHTML = '<path pathLength="1" d="' + spiral + '"/><path pathLength="1" d="' + petals + '"/>';
+  }
+  function confetti() {
+    var c = $('confetti'), g = c.getContext('2d'), w = c.width = c.clientWidth, h = c.height = c.clientHeight, t0 = performance.now(), last = t0, bits = [], i;
+    for (i = 0; i < 130; i++) bits.push({ x: Math.random() * w, y: -Math.random() * h * 0.9 - 10, v: 130 + Math.random() * 170, a: Math.random() * 6, s: 6 + Math.random() * 7, c: C.colors[1 + i % 10] });
+    (function step() {
+      var now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), alive = false;
+      last = now; g.clearRect(0, 0, w, h);
+      bits.forEach(function (b) {
+        b.y += b.v * dt; b.a += dt * 5;
+        if (b.y > h + 20) return;
+        alive = true;
+        g.save(); g.translate(b.x + Math.sin(b.a) * 14, b.y); g.rotate(b.a); g.scale(1, Math.cos(b.a * 1.7)); g.fillStyle = b.c; g.fillRect(-b.s / 2, -b.s / 3, b.s, b.s * 0.66); g.restore();
+      });
+      flying = alive ? requestAnimationFrame(step) : 0;
+    })();
+  }
+  function stopFinale() {
+    steps.forEach(clearTimeout); steps = [];
+    cancelAnimationFrame(flying); flying = 0;
+    $('confetti').getContext('2d').clearRect(0, 0, $('confetti').width, $('confetti').height);
+  }
+
   function openWork(w, isFresh) {
     work = w; fresh = isFresh;
     go('work');
@@ -399,21 +499,22 @@
     stopReplay(); showWork(); makeBlob();
   }
   // かいた順に見せる
-  function replay() {
+  function playback(w, limit, who, draw, done) {
     stopReplay();
-    var lens = work.strokes.map(function (s) { return 260 + Math.min(900, s.p.length * 9); });
-    var sum = lens.reduce(function (a, b) { return a + b; }, 0), rate = Math.min(1, 14000 / sum), t0 = performance.now(), who = $('who');
+    var lens = w.strokes.map(function (s) { return 260 + Math.min(900, s.p.length * 9); });
+    var sum = lens.reduce(function (a, b) { return a + b; }, 0), rate = Math.min(1, limit / sum), t0 = performance.now();
     (function step() {
       var t = (performance.now() - t0) / rate, i = 0;
       while (i < lens.length && t >= lens[i]) t -= lens[i++];
-      if (i >= lens.length) { stopReplay(); showWork(); return; }
-      var s = work.strokes[i], n = Math.max(2, Math.floor(Math.min(1, t / (lens[i] - 180)) * s.p.length / 2) * 2);
-      showWork({ strokes: work.strokes.slice(0, i), partial: { s: s, upto: n } });
-      who.textContent = work.names[s.n]; who.style.setProperty('--c', C.marks[s.n]); who.classList.add('on');
+      if (i >= lens.length) { stopReplay(); draw(); if (done) done(); return; }
+      var s = w.strokes[i], n = Math.max(2, Math.floor(Math.min(1, t / (lens[i] - 180)) * s.p.length / 2) * 2);
+      draw({ strokes: w.strokes.slice(0, i), partial: { s: s, upto: n } });
+      who.textContent = w.names[s.n]; who.style.setProperty('--c', C.marks[s.n]); who.classList.add('on');
       timer = requestAnimationFrame(step);
     })();
   }
-  function stopReplay() { cancelAnimationFrame(timer); timer = 0; $('who').classList.remove('on'); }
+  function replay() { playback(work, 14000, $('who'), showWork); }
+  function stopReplay() { cancelAnimationFrame(timer); timer = 0; $('who').classList.remove('on'); $('finale-who').classList.remove('on'); }
 
   // --- びじゅつかん ---
   function showGallery() {
@@ -462,6 +563,7 @@
   on('undo', undo);
   on('undo-last', undo);
   on('hang', hang);
+  on('finale-next', function () { if ($('finale').dataset.step === 'joy') openWork(shown, true); else joy(); });
   on('quit', function () {
     if (!game.strokes.length) { go('setup'); return; }
     ask('とちゅうで やめますか？ あとで つづきから かけます。', 'やめる', 'つづける', function () { go('title'); });
@@ -488,6 +590,7 @@
     if (s === 'play' && !live) layoutPaper();
     if (s === 'title') showTitle();
     if (s === 'work' && !timer) showWork();
+    if (s === 'finale' && !timer) drawFinale($('finale').dataset.step === 'joy' ? null : { strokes: [] });
   });
   // シリーズの入口へのリンクは、公開先で開いたときだけ（G-10）
   $('series').hidden = !/\.pages\.dev$/.test(location.hostname);

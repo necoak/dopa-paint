@@ -64,6 +64,33 @@ test('見本：絵になるお題には必ず見本があり、使わない見�
   assert.deepEqual(E.samplesFor({ level: 'easy', text: 'x', who: ['constructor', 3] }, S), []);
 });
 
+test('反応：見本に沿えば拍手、外れれば笑い、点は笑わない', () => {
+  // 見本は y=500 の横線
+  const probe = (x, y) => ({ dist: Math.abs(y - 500), inside: false });
+  const s = (p, o = {}) => ({ ...line, p, ...o });
+  assert.equal(E.judge(s([100, 510, 500, 490, 900, 505]), probe), 'good');
+  assert.equal(E.judge(s([100, 900, 900, 1000]), probe), 'funny');
+  assert.equal(E.judge(s([100, 500, 500, 500, 900, 900]), probe), 'oh');
+  assert.equal(E.judge(s([100, 900]), probe), 'oh');
+  assert.equal(E.judge(s([100, 100, 800, 100]), null), 'good', 'まっすぐ');
+  const ring = (n) => Array.from({ length: 24 * n + 1 }, (_, i) => [500 + 150 * Math.cos(i / 24 * 2 * Math.PI), 500 + 150 * Math.sin(i / 24 * 2 * Math.PI)]).flat();
+  assert.equal(E.judge(s(ring(1)), null), 'good', 'まる');
+  assert.equal(E.judge(s(ring(3)), null), 'funny', 'ぐるぐる');
+  for (const k of ['good', 'funny', 'oh']) for (const w of E.CHEERS[k]) assert.match(w, /^[ぁ-んァ-ヶー！？〜]+$/);
+});
+
+test('賞：全員に1つずつ、重ならない', () => {
+  const r = E.rng(9);
+  for (let k = 0; k < 200; k++) {
+    const n = 2 + k % 5, names = Array.from({ length: n }, (_, i) => 'な' + i);
+    const strokes = Array.from({ length: n * 3 }, (_, i) => ({ t: r() < 0.3 ? 'fill' : 'line', c: C.colors[Math.floor(r() * 5)], w: C.sizes[Math.floor(r() * 3)], n: i % n, p: Array.from({ length: 2 + 2 * Math.floor(r() * 8) }, () => Math.round(r() * 1000)) }));
+    const a = E.awards({ names, strokes });
+    assert.equal(a.length, n);
+    assert.equal(new Set(a).size, n, a.join('、'));
+    for (const t of a) assert.match(t, /^[ぁ-んァ-ヶー ]+$/);
+  }
+});
+
 test('お題：最近出たものは続けて出ない', () => {
   const r = E.rng(1), recent = [];
   for (let i = 0; i < 300; i++) {

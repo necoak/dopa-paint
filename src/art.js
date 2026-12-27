@@ -73,6 +73,45 @@
     });
     return c;
   }
+  // 見本の線までの近さを答える関数を作る。粗いマス（1マス10）で線をひろげていく
+  function probeFor(lineSheet, colorSheet) {
+    var w = W / 10, h = H / 10, c = document.createElement('canvas'), g, a, b, dist = new Float32Array(w * h), inside = new Uint8Array(w * h), i, x, y;
+    c.width = w; c.height = h; g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(lineSheet, 0, 0, w, h); a = g.getImageData(0, 0, w, h).data;
+    g.clearRect(0, 0, w, h); g.drawImage(colorSheet, 0, 0, w, h); b = g.getImageData(0, 0, w, h).data;
+    for (i = 0; i < w * h; i++) { dist[i] = a[i * 4 + 3] > 40 ? 0 : 1e6; inside[i] = b[i * 4 + 3] > 128 ? 1 : 0; }
+    function relax(x, y, dx, dy, d) {
+      var X = x + dx, Y = y + dy;
+      if (X >= 0 && Y >= 0 && X < w && Y < h) dist[y * w + x] = Math.min(dist[y * w + x], dist[Y * w + X] + d);
+    }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { relax(x, y, -1, 0, 10); relax(x, y, 0, -1, 10); relax(x, y, -1, -1, 14); relax(x, y, 1, -1, 14); }
+    for (y = h - 1; y >= 0; y--) for (x = w - 1; x >= 0; x--) { relax(x, y, 1, 0, 10); relax(x, y, 0, 1, 10); relax(x, y, 1, 1, 14); relax(x, y, -1, 1, 14); }
+    return function (px, py) {
+      var X = Math.max(0, Math.min(w - 1, Math.floor(px / 10))), Y = Math.max(0, Math.min(h - 1, Math.floor(py / 10)));
+      return { dist: dist[Y * w + X], inside: !!inside[Y * w + X] };
+    };
+  }
+  // 観客。見本の動物の顔だけを変える
+  function spectator(name, mood) {
+    var c = document.createElement('canvas'), g = c.getContext('2d'), ops = Dopa.samples[name], fur = '#fff', smile = mood !== 'oh';
+    c.width = 200; c.height = 190; g.scale(2, 2); g.translate(0, 1);
+    g.lineCap = g.lineJoin = 'round'; g.lineWidth = 2.2;
+    ops = ops.map(function (s) {
+      if (s[0] === 'e' && s[1] === 50 && s[2] === 48) fur = s[5];
+      if (smile && s[0] === 'd' && s[2] === 45) return ['l', 'M' + (s[1] - 6) + ' 47Q' + s[1] + ' 39 ' + (s[1] + 6) + ' 47'];
+      return s;
+    });
+    if (mood === 'funny') ops = ops.concat([['p', 'M39 58H61Q59 74 50 74Q41 74 39 58Z', '#e23b32']]);
+    if (mood === 'oh') ops = ops.concat([['e', 50, 65, 5, 6, '#e23b32']]);
+    if (mood === 'good') ops = ops.concat([['e', 41, 86, 8, 8, fur], ['e', 59, 86, 8, 8, fur]]);
+    ops.forEach(function (s) {
+      var t = s[0], q = shape(s);
+      g.fillStyle = t === 'e' ? s[5] : t === 'p' ? s[2] : t === 'd' ? '#23212b' : s[4]; g.strokeStyle = '#23212b';
+      if (t !== 'l') g.fill(q);
+      if (t !== 'd' && t !== 'b') g.stroke(q);
+    });
+    return c;
+  }
   // 紙と絵。ctx は紙の座標（1000×1200）に合わせてあること。under は絵の下にうっすら敷く見本
   function paper(ctx, strokes, partial, under) {
     ctx.save();
@@ -213,5 +252,5 @@
     return { v: 1, id: 'sample', at: 0, title: 'おたんじょうびの ねこ', theme: { level: 'normal', text: 'おたんじょうびの「ねこ」' }, names: ['あか', 'あお', 'きいろ'], strokes: s };
   }
 
-  Dopa.art = { sampleSheet: sampleSheet, stroke: stroke, paper: paper, texture: texture, framed: framed, image: image, sample: sample, FRAME: FRAME, dateText: dateText };
+  Dopa.art = { probeFor: probeFor, spectator: spectator, sampleSheet: sampleSheet, stroke: stroke, paper: paper, texture: texture, framed: framed, image: image, sample: sample, FRAME: FRAME, dateText: dateText };
 })();

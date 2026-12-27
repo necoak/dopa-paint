@@ -54,11 +54,11 @@ test('見本：絵になるお題には必ず見本があり、使わない見�
   for (const n of E.SUBJECTS) assert.ok(S[n], n);
   for (const n of Object.keys(S)) assert.ok(E.SUBJECTS.includes(n), n);
   const r = E.rng(3);
-  for (const [level, count] of [['easy', 1], ['normal', 1], ['hard', 1]]) {
+  for (const [level, count] of [['easy', 1], ['normal', 1], ['hard', 1], ['wild', 1]]) {
     for (let i = 0; i < 300; i++) assert.equal(E.samplesFor(E.drawTheme(level, r, []), S).length, count);
   }
-  const wild = new Set(Array.from({ length: 200 }, () => E.samplesFor(E.drawTheme('wild', r, []), S).length));
-  assert.deepEqual([...wild].sort(), [0, 2]);
+  // 前の版の描きかけは、2ひきのお題のことがある
+  assert.deepEqual(E.samplesFor({ level: 'wild', text: 'ねことくまの「カラオケ」', who: ['ねこ', 'くま'] }, S), ['ねこ', 'くま']);
   assert.deepEqual(E.samplesFor({ level: 'own', text: 'ねこ' }, S), ['ねこ']);
   assert.deepEqual(E.samplesFor({ level: 'own', text: 'おにごっこ' }, S), []);
   assert.deepEqual(E.samplesFor({ level: 'easy', text: 'x', who: ['constructor', 3] }, S), []);
@@ -76,6 +76,39 @@ test('途中で完成にできて、つづきにも戻れる', () => {
   const again = E.reopen(end);
   assert.ok(!E.isDone(again));
   assert.equal(E.current(again), 2, '順番はそのまま');
+});
+
+test('最後まで描いたあとも、もう1まわりずつ足せる', () => {
+  let g = game();
+  while (!E.isDone(g)) g = E.addStroke(g, line);
+  const more = E.reopen(g);
+  assert.equal(more.total, g.total + 3);
+  assert.equal(E.current(more), 0);
+  assert.ok(!E.isDone(more) && E.validGame(JSON.parse(JSON.stringify(more))));
+  const early = E.reopen(E.finishEarly(E.addStroke(more, line)));
+  assert.equal(early.total, more.total, '途中で終えたあとの「つづき」では増えない');
+  for (g = more; ; g = E.reopen(g)) {
+    while (!E.isDone(g)) g = E.addStroke(g, line);
+    if (!E.canReopen(g)) break;
+  }
+  assert.equal(g.per, C.strokes.max);
+  assert.equal(E.reopen(g), g);
+  assert.ok(E.validGame(g));
+});
+
+test('描く回数：「おまかせ」は、お題の見本の形が全部描けるだけある', () => {
+  const r = E.rng(4), parts = (n) => S[n].filter((s) => s[0] !== 'b').length;
+  for (const level of ['easy', 'normal', 'hard', 'wild']) for (let i = 0; i < 400; i++) {
+    const t = E.drawTheme(level, r, []);
+    for (let n = C.players.min; n <= C.players.max; n++) {
+      const per = E.perFor(t, n, 0, S);
+      assert.ok(per * n >= parts(t.who[0]) + C.need.spare, t.text);
+      assert.ok(per >= 2 && per <= 12, `${t.text} ${n}人 ${per}回`);
+    }
+  }
+  assert.ok(E.perFor({ text: 'ねこ' }, 3, 0, S) > E.perFor({ text: 'りんご' }, 3, 0, S));
+  assert.equal(E.perFor({ text: 'ねこ' }, 3, 5, S), 5, '自分で選んだ回数はそのまま');
+  assert.equal(E.perFor({ text: 'なんでも' }, 3, 0, S) * 3, C.need.free);
 });
 
 test('反応：見本に沿えば拍手、外れれば笑い、点は笑わない', () => {

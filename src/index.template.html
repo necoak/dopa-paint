@@ -36,7 +36,7 @@
       <fieldset><legend>おだい</legend><div class="opts three" id="opt-level"></div>
         <input type="text" id="own" class="own" maxlength="24" placeholder="おだいを かく" aria-label="じぶんで決めるお題" autocomplete="off" hidden></fieldset>
       <fieldset><legend>みほん</legend><div class="opts" id="opt-mihon"></div><p class="hint" id="mihon-hint"></p></fieldset>
-      <fieldset><legend>ひとり なんかい かく</legend><div class="opts" id="opt-per"></div></fieldset>
+      <fieldset><legend>ひとり なんかい かく</legend><div class="opts" id="opt-per"></div><p class="hint" id="per-hint"></p></fieldset>
     </div>
     <div class="actions">
       <button type="button" class="btn main" id="start">はじめる</button>
@@ -73,8 +73,7 @@
       <div class="finish" id="finish">
         <p class="made">できた！</p>
         <button type="button" class="btn main" id="hang">はっぴょうかい！</button>
-        <button type="button" class="mini" id="undo-last">さいごを やりなおす</button>
-        <button type="button" class="mini" id="reopen">つづきを かく</button>
+        <div class="row"><button type="button" class="mini" id="undo-last">やりなおす</button><button type="button" class="mini" id="reopen">もっと かく</button></div>
       </div>
     </div>
   </section>

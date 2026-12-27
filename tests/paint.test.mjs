@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { render } from '../tools/build.mjs';
+
+const E = createRequire(import.meta.url)('../src/engine.js');
+const C = E.CONFIG;
+const line = { t: 'line', c: '#e23b32', w: 14, p: [0, 0, 10, 10] };
+const game = (o = {}) => E.createGame({ names: ['あ', 'い', 'う'], per: 3, theme: { level: 'easy', text: 'ねこ' }, first: 0, ...o });
+
+test('1画ごとに次の人へ回り、全員が同じ回数を描いて終わる', () => {
+  let g = game({ first: 2 });
+  const order = [];
+  while (!E.isDone(g)) { order.push(E.current(g)); g = E.addStroke(g, line); }
+  assert.deepEqual(order, [2, 0, 1, 2, 0, 1, 2, 0, 1]);
+  assert.deepEqual(g.strokes.map((s) => s.n), order);
+  assert.equal(E.addStroke(g, line), g, '終わったあとは増えない');
+});
+
+test('やりなおしは、いま描いた1画だけ', () => {
+  let g = E.addStroke(E.addStroke(game(), line), line);
+  g = E.undo(g);
+  assert.equal(g.strokes.length, 1);
+  assert.equal(E.current(g), 1);
+  assert.equal(E.undo(g), g);
+});
+
+test('インクは決まった長さで切れ、近すぎる点は足さない', () => {
+  const p = [];
+  let left = E.extend(p, 0, 0, 100).left;
+  assert.equal(E.extend(p, 1, 1, left).added, false);
+  left = E.extend(p, 60, 0, left).left;
+  assert.equal(left, 40);
+  left = E.extend(p, 200, 0, left).left;
+  assert.equal(left, 0);
+  assert.deepEqual(p, [0, 0, 60, 0, 100, 0]);
+});
+
+test('お題：同じシードなら同じ。長さに収まり、子どもが読める字だけ', () => {
+  for (const level of ['any', 'easy', 'normal', 'hard', 'wild']) {
+    const a = E.rng(5), b = E.rng(5);
+    for (let i = 0; i < 3000; i++) {
+      const t = E.drawTheme(level, a, []);
+      assert.deepEqual(t, E.drawTheme(level, b, []));
+      assert.ok([...t.text].length <= C.themeMax, t.text);
+      assert.match(t.text, /^[ぁ-んァ-ヶー「」]+$/, t.text);
+    }
+  }
+});
+
+test('お題：最近出たものは続けて出ない', () => {
+  const r = E.rng(1), recent = [];
+  for (let i = 0; i < 300; i++) {
+    const t = E.drawTheme('easy', r, recent.slice(-C.recentThemes)).text;
+    assert.ok(!recent.slice(-C.recentThemes).includes(t));
+    recent.push(t);
+  }
+});
+
+test('名前：空ならおまかせの名前、長ければ切る', () => {
+  assert.deepEqual(E.cleanNames(['  ', 'あいうえおかきくけこ'], 3), ['あか', 'あいうえおかきく', 'きいろ']);
+});
+
+test('保存したものを読み直せて、壊れたものは受けつけない', () => {
+  let g = game();
+  g = E.addStroke(g, line);
+  assert.ok(E.validGame(JSON.parse(JSON.stringify(g))));
+  assert.ok(!E.validGame({ ...g, first: 9 }));
+  while (!E.isDone(g)) g = E.addStroke(g, line);
+  const w = JSON.parse(JSON.stringify(E.toWork(g, 'x', 1)));
+  assert.ok(E.validWork(w));
+  for (const bad of [null, {}, { ...w, names: [] }, { ...w, strokes: [{ ...line, n: 7 }] }, { ...w, strokes: [{ ...line, n: 0, c: 'url(x)' }] }, { ...w, strokes: [{ ...line, n: 0, p: [1, null] }] }]) assert.ok(!E.validWork(bad));
+});
+
+test('dist はソースから作り直したものと同じで、外部への参照がなく、版の目印がある', () => {
+  const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  assert.equal(html, render(), 'node tools/build.mjs を回してからコミットする');
+  assert.match(html, /^<!DOCTYPE html>/);
+  assert.doesNotMatch(html, /https?:\/\/|\b(src|href)\s*=\s*["']\/\/|@import|\burl\(|\bfetch\(|XMLHttpRequest|WebSocket/i);
+  assert.ok(html.includes(`<meta name="dopa-version" content="${C.version}">`));
+});

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="ドパ絵：1台のスマホを回して、1画ずつみんなで1枚の絵を描く。">
+<meta name="theme-color" content="#420a20">
+<meta name="dopa-version" content="{{VERSION}}">
+<title>ドパ絵　1画ずつ、みんなで1枚</title>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-screen="title">
+  <button type="button" class="sound" id="sound" aria-pressed="true">おと</button>
+
+  <section class="screen title" data-name="title">
+    <h1 class="logo" aria-label="ドパ絵"><svg id="logo" viewBox="32 2 270 96" aria-hidden="true"></svg></h1>
+    <p class="lead">1かいずつ、みんなで 1まいの え。</p>
+    <div class="hang"><canvas id="title-art" role="img" aria-label="がくに入った、3人で描いたねこの絵"></canvas></div>
+    <div class="actions">
+      <button type="button" class="btn main" id="resume" hidden>つづきから</button>
+      <button type="button" class="btn main" id="to-setup">みんなで かく</button>
+      <button type="button" class="btn" id="to-gallery">びじゅつかん<small id="count"></small></button>
+    </div>
+    <p class="foot"><a id="series" href="../" hidden>ドパシリーズのほかのゲーム</a><span>ver {{VERSION}}</span></p>
+  </section>
+
+  <section class="screen setup" data-name="setup" hidden>
+    <h2>だれと かく？</h2>
+    <p class="lead">スマホを まわして、ひとふでずつ こうたい。</p>
+    <div class="panel">
+      <fieldset><legend>なんにん</legend><div class="opts" id="opt-count"></div></fieldset>
+      <fieldset><legend>なまえ</legend><div class="names" id="names"></div></fieldset>
+      <fieldset><legend>おだい</legend><div class="opts three" id="opt-level"></div>
+        <input type="text" id="own" class="own" maxlength="24" placeholder="おだいを かく" aria-label="じぶんで決めるお題" autocomplete="off" hidden></fieldset>
+      <fieldset><legend>ひとり なんかい かく</legend><div class="opts" id="opt-per"></div></fieldset>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn main" id="start">はじめる</button>
+      <button type="button" class="btn" data-go="title">もどる</button>
+    </div>
+  </section>
+
+  <section class="screen play" data-name="play" hidden>
+    <header class="bar">
+      <button type="button" class="mini" id="quit">やめる</button>
+      <p class="theme" id="play-theme"></p>
+    </header>
+    <div class="turn" id="turn" aria-live="polite"><b id="turn-mark"></b><strong id="turn-name"></strong><span id="turn-left"></span></div>
+    <div class="easel" id="easel">
+      <div class="board" id="board">
+        <canvas id="paper" aria-label="みんなで描く紙。指で1画だけ描く"></canvas>
+        <div class="flash" id="flash" aria-hidden="true"></div>
+      </div>
+      <p class="reveal-theme" id="reveal-theme" aria-live="polite"></p>
+    </div>
+    <div class="deck">
+      <div class="tools" id="tools">
+        <div class="ink" aria-hidden="true"><i id="ink"></i></div>
+        <div class="colors" id="colors"></div>
+        <div class="pens"><div class="sizes" id="sizes"></div><button type="button" class="mini undo" id="undo">やりなおす</button></div>
+      </div>
+      <div class="reveal" id="reveal">
+        <p class="reveal-kind" id="reveal-kind"></p>
+        <div class="row"><button type="button" class="mini" id="reroll">べつの おだい</button><button type="button" class="mini" id="speak" hidden>よんで</button></div>
+        <button type="button" class="btn main" id="take">クレヨンを とる</button>
+      </div>
+      <div class="finish" id="finish">
+        <p class="made">できた！</p>
+        <button type="button" class="btn main" id="hang">がくに かざる</button>
+        <button type="button" class="mini" id="undo-last">さいごを やりなおす</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen work" data-name="work" hidden>
+    <div class="hang big"><canvas id="work-art" role="img"></canvas></div>
+    <label class="rename"><span>だいめい</span><input type="text" id="work-title" maxlength="20" autocomplete="off"></label>
+    <div class="status"><p class="note" id="note" role="status"></p><p class="who" id="who" aria-hidden="true"></p></div>
+    <div class="actions">
+      <div class="opts" id="opt-frame"></div>
+      <button type="button" class="btn main" id="save">しゃしんに ほぞん</button>
+      <div class="pair"><button type="button" class="btn" id="replay">うごきで みる</button><button type="button" class="btn" id="again">もう1まい</button></div>
+      <div class="pair"><button type="button" class="mini" id="work-back">おわる</button><button type="button" class="mini" id="remove">この えを けす</button></div>
+    </div>
+  </section>
+
+  <section class="screen gallery" data-name="gallery" hidden>
+    <h2>びじゅつかん</h2>
+    <p class="lead" id="gallery-lead"></p>
+    <ul class="wall" id="wall"></ul>
+    <div class="actions stick"><button type="button" class="btn" data-go="title">もどる</button></div>
+  </section>
+
+  <dialog id="ask"><p id="ask-text"></p><div class="pair"><button type="button" class="btn" id="ask-no">やめない</button><button type="button" class="btn main" id="ask-yes">やめる</button></div></dialog>
+</div>
+<script>
+{{SCRIPT}}
+</script>
+</body>
+</html>

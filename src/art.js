@@ -60,7 +60,9 @@
       var k = names.length > 1 ? 4.7 : 8.6, x = names.length > 1 ? 20 + i * 490 : 70, y = names.length > 1 ? 330 : 84;
       g.setTransform(k, 0, 0, k, x, y);
       g.lineWidth = names.length > 1 ? 2.2 : 1.6;
-      Dopa.samples[name].forEach(function (s) {
+      var ops = Dopa.samples[name], v = ops.view;
+      if (v) { g.translate(50, 60); g.scale(v[2], v[2]); g.translate(-v[0], -v[1]); g.lineWidth /= v[2]; }
+      ops.forEach(function (s) {
         var t = s[0], q = shape(s);
         if (lines && t === 'b') return;
         g.strokeStyle = '#23212b';
@@ -101,6 +103,7 @@
       if (smile && s[0] === 'd' && s[2] === 45) return ['l', 'M' + (s[1] - 6) + ' 47Q' + s[1] + ' 39 ' + (s[1] + 6) + ' 47'];
       return s;
     });
+    ops = [['e', 50, 92, 23, 22, fur]].concat(ops);   // 見本は顔だけなので、体を足す
     if (mood === 'funny') ops = ops.concat([['p', 'M39 58H61Q59 74 50 74Q41 74 39 58Z', '#e23b32']]);
     if (mood === 'oh') ops = ops.concat([['e', 50, 65, 5, 6, '#e23b32']]);
     if (mood === 'good') ops = ops.concat([['e', 41, 86, 8, 8, fur], ['e', 59, 86, 8, 8, fur]]);

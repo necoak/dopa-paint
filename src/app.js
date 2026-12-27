@@ -24,7 +24,7 @@
       count: p.count >= C.players.min && p.count <= C.players.max ? Math.floor(p.count) : C.players.initial,
       names: Array.isArray(p.names) ? p.names.slice(0, C.players.max).map(function (n) { return E.cut(n, C.nameMax); }) : [],
       level: ids.indexOf(p.level) >= 0 ? p.level : 'easy',
-      each: C.strokes.choices.indexOf(p.each) >= 0 ? p.each : C.strokes.initial,   // 0.2 までは per（初めが5回で多すぎた）
+      turns: C.strokes.choices.indexOf(p.turns) >= 0 ? p.turns : C.strokes.initial,   // 前の版の per・each は読まない（初めの値がお題に合わなかった）
       mihon: E.MIHON.some(function (m) { return m.value === p.mihon; }) ? p.mihon : 'soft',
       own: E.cut(p.own, C.themeMax), sound: p.sound !== false, frame: p.frame !== false,
       recent: Array.isArray(p.recent) ? p.recent.slice(-C.recentThemes) : []
@@ -104,7 +104,7 @@
     var counts = [];
     for (var i = C.players.min; i <= C.players.max; i++) counts.push({ label: i + 'にん', value: i });
     options($('opt-count'), counts, prefs.count, function (v) { prefs.count = v; savePrefs(); showNames(); });
-    options($('opt-per'), C.strokes.choices.map(function (n) { return { label: n + 'かい', value: n }; }), prefs.each, function (v) { prefs.each = v; savePrefs(); });
+    options($('opt-per'), C.strokes.choices.map(function (n) { return { label: n ? n + 'かい' : 'おまかせ', value: n }; }), prefs.turns, function (v) { prefs.turns = v; savePrefs(); showHint(); });
     options($('opt-level'), E.LEVELS.map(function (l) { return { label: l.label, value: l.id }; }), prefs.level, function (v) {
       prefs.level = v; savePrefs(); $('own').hidden = v !== 'own';
       if (v === 'own') $('own').focus();
@@ -117,6 +117,7 @@
   }
   function showHint() {
     $('mihon-hint').textContent = { soft: 'かみに うっすら でるよ。なぞっても いいよ。', peek: 'ボタンを おすと すこしだけ でるよ。', off: 'なにも みないで かくよ。' }[prefs.mihon];
+    $('per-hint').textContent = prefs.turns ? 'たりなかったら、あとで ふやせるよ。' : 'おだいに あわせて きまるよ。';
   }
   function showNames() {
     var box = $('names');
@@ -200,8 +201,12 @@
     prefs.recent = prefs.recent.concat([t.text]).slice(-C.recentThemes); savePrefs();
     return t;
   }
+  function deal() {
+    var theme = newTheme();
+    game = E.createGame({ names: E.cleanNames(prefs.names, prefs.count), per: E.perFor(theme, prefs.count, prefs.turns, Dopa.samples), theme: theme, first: starter });
+  }
   function start() {
-    game = E.createGame({ names: E.cleanNames(prefs.names, prefs.count), per: prefs.each, theme: newTheme(), first: starter });
+    deal();
     tool = game.names.map(function (n, i) { return { c: C.marks[i] === '#e23b32' ? 1 : [1, 7, 3, 5, 8, 9][i], w: 1, fill: false }; });
     laughed = {}; quiet = 0;
     openPlay('reveal');
@@ -217,7 +222,7 @@
     play.dataset.phase = p;
     $('play-theme').textContent = p === 'reveal' ? 'おだいは…' : game.theme.text;
     showTheme();
-    $('reveal-kind').textContent = E.levelLabel(game.theme.level) + '　' + game.names.length + 'にんで ぜんぶで ' + game.total + 'かい';
+    $('reveal-kind').textContent = E.levelLabel(game.theme.level) + '　' + 'ひとり ' + game.per + 'かい';
     $('reroll').hidden = game.theme.level === 'own';
     $('speak').hidden = !voice();
     showTurn();
@@ -238,7 +243,8 @@
     $('turn-left').textContent = done ? '' : 'の ばん・あと ' + (game.total - game.strokes.length);
     $('undo').disabled = !game.canUndo;
     $('end').disabled = !game.strokes.length;
-    $('undo-last').hidden = !!game.ended; $('reopen').hidden = !game.ended;
+    $('undo-last').hidden = !!game.ended; $('reopen').hidden = !E.canReopen(game);
+    $('reopen').textContent = E.isFull(game) ? 'もっと かく' : 'つづきを かく';
     $('ink').style.transform = 'none';
     if (!done) showTools();
   }
@@ -583,7 +589,7 @@
   $('own').addEventListener('input', function () { prefs.own = E.cut($('own').value, C.themeMax); savePrefs(); });
   on('take', function () { setPhase('draw'); drawBase(); announce(); });
   on('look', showPeek);
-  on('reroll', function () { game = Object.assign({}, game, { theme: newTheme() }); makeGuide(); setPhase('reveal'); S.theme(); });
+  on('reroll', function () { deal(); makeGuide(); setPhase('reveal'); S.theme(); });
   on('speak', speak);
   on('undo', undo);
   on('undo-last', undo);

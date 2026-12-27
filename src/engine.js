@@ -6,10 +6,13 @@
   'use strict';
 
   var CONFIG = {
-    version: '0.3.1',
+    version: '0.3.2',
     paper: { w: 1000, h: 1200 },      // 絵の座標。保存も画像もこの座標で持つ
     players: { min: 2, max: 6, initial: 3 },
-    strokes: { choices: [2, 3, 5], initial: 3, max: 8 },   // max は、前の版の描きかけを読むため
+    // 描く回数。0 は「おまかせ」で、お題の見本の形の数から決める（perFor）。max は「もっと かく」で増やせる上限
+    strokes: { choices: [0, 3, 5, 8], initial: 0, max: 30 },
+    // 全員ぶんの画数 = 形の数 × each + spare（「ぼうしをかぶった」などが付けば + extra）。least は少なすぎないように、free は見本のないお題
+    need: { each: 1.5, spare: 4, extra: 3, least: 10, free: 18 },
     guide: { fill: 0.08, line: 0.13 },   // うっすら出す見本の濃さ
     crowdEvery: 4,                    // 観客が顔を出すのは、早くても4画に1回
     ink: 2600,                        // 1画で引ける長さ（紙の幅が1000）
@@ -41,20 +44,21 @@
   var MIHON = [{ value: 'soft', label: 'うっすら' }, { value: 'peek', label: 'ちらっと' }, { value: 'off', label: 'なし' }];
 
   // お題は子どもが自分で読めるように、ひらがなとカタカナだけで書く（tests で検査）
-  // SIMPLE と WHO と THING の名前には、samples.js に見本の絵がある
-  var SIMPLE = ['りんご', 'バナナ', 'いちご', 'さくらんぼ', 'すいか', 'おにぎり', 'おだんご', 'めだまやき', 'ソフトクリーム', 'かがみもち', 'だるま',
-    'おひさま', 'おつきさま', 'ほし', 'ハート', 'にじ', 'おはな', 'チューリップ', 'きのこ', 'おうち', 'かさ', 'ぼうし', 'めがね', 'ゆきだるま',
-    'さかな', 'ひよこ', 'おばけ', 'ふうせん', 'くるま', 'ケーキ'];
-  var WHO = ['ねこ', 'いぬ', 'うさぎ', 'くま', 'パンダ', 'ぶた', 'かえる', 'ぞう', 'きりん', 'ライオン', 'さる', 'ペンギン', 'たこ', 'かめ', 'へび',
-    'ひよこ', 'おばけ', 'ゆきだるま', 'ロボット', 'かいじゅう', 'きょうりゅう', 'サンタ', 'おに', 'にんじゃ', 'うちゅうじん', 'おひめさま', 'まじょ'];
-  var THING = ['かたつむり', 'ちょうちょ', 'てんとうむし', 'くじら', 'でんしゃ', 'ひこうき', 'ふね', 'ロケット', 'ハンバーガー', 'おしろ'];
-  var HOW = ['おひるねする', 'おこった', 'わらう', 'ないている', 'うたう', 'おどる', 'そらをとぶ', 'おふろにはいる', 'サングラスの', 'おうさまになった',
-    'ラーメンをたべる', 'さかだちする', 'かさをさす', 'ぼうしをかぶった', 'ケーキをたべる', 'つりをする', 'ふうせんをもった', 'びっくりした'];
-  var EVENT = ['けっこんしき', 'うでずもう', 'おにごっこ', 'ピクニック', 'おおげんか', 'なかなおり', 'かくれんぼ', 'カラオケ',
-    'つなひき', 'かいすいよく', 'おしょうがつ', 'おとまりかい', 'ゆきがっせん'];
-  var WILD = ['げつようびのあさ', 'なつやすみさいごのひ', 'くしゃみのまえ', 'おならのおと', 'おなかのなか', 'きのうみたゆめ', 'ひゃくねんごのまち',
-    'あしがしびれた', 'からいものをたべた', 'じゃんけんでまけた', 'わすれもの', 'さいこうのおやつ', 'ねむいきもち',
-    'ともだちのひみつ', 'まだいないどうぶつ', 'うみのそこのがっこう', 'くものうえのおみせ', 'くつしたのくに', 'だれもしらないたべもの'];
+  // どの名前にも、samples.js に見本の絵がある
+  // かんたん：2〜6この形で描けるもの
+  var EASY = ['りんご', 'みかん', 'バナナ', 'さくらんぼ', 'おにぎり', 'おだんご', 'めだまやき', 'ドーナツ', 'プリン', 'キャンディ', 'アイスキャンディ', 'ソフトクリーム',
+    'にんじん', 'きのこ', 'おひさま', 'おつきさま', 'ほし', 'ハート', 'にじ', 'チューリップ', 'おおきなき', 'おうち', 'かさ', 'ぼうし', 'めがね', 'ふうせん', 'ヨット',
+    'おばけ', 'さかな', 'ゆきだるま'];
+  // ふつう：どうぶつと人は顔だけでよい
+  var ANIMAL = ['ねこ', 'いぬ', 'うさぎ', 'くま', 'パンダ', 'ぶた', 'かえる', 'ぞう', 'ライオン', 'さる', 'ペンギン', 'たこ', 'ひよこ'];
+  var NORMAL = ANIMAL.concat(['かめ', 'へび', 'かたつむり', 'てんとうむし', 'くじら', 'いちご', 'すいか', 'かがみもち', 'だるま', 'おはな', 'ケーキ', 'くるま', 'ふね', 'ロケット',
+    'ロボット', 'サンタ', 'おに', 'にんじゃ', 'うちゅうじん', 'おひめさま', 'まじょ']);
+  // むずかしい：形の多いものか、「ぼうしをかぶった ねこ」のように、1つか2つ描き足すもの
+  var HARD = ['きりん', 'ちょうちょ', 'でんしゃ', 'ひこうき', 'ハンバーガー', 'おしろ', 'かいじゅう', 'きょうりゅう'];
+  var WITH = ['ぼうしをかぶった', 'サングラスの', 'めがねの', 'リボンの', 'おうかんの', 'おひげの', 'マスクの', 'わらう', 'おこった', 'ないている', 'ねむっている', 'びっくりした', 'したをだした'];
+  // むちゃぶり：かんたんなものを、へんてこにする
+  var ODD = ['てあしのはえた', 'はねのはえた', 'しっぽのある', 'つののある', 'めがみっつの', 'おひげの', 'おうかんの', 'サングラスの', 'わらう', 'おこった', 'ないている', 'ねむっている'];
+  var ODD_BASE = EASY.slice(0, EASY.indexOf('おばけ')).filter(function (x) { return x !== 'めがね' && x !== 'にじ'; });
 
   // シード付きの乱数（同じシードなら同じお題）
   function rng(seed) {
@@ -71,14 +75,13 @@
 
   // who は見本に出す絵の名前
   function rollTheme(level, rand) {
-    var a, b;
-    if (level === 'easy') { a = pick(SIMPLE, rand); return { text: a, who: [a] }; }
-    if (level === 'normal') { a = pick(WHO.concat(THING), rand); return { text: a, who: [a] }; }
-    a = pick(WHO, rand);
-    if (level === 'hard') return { text: pick(HOW, rand) + '「' + a + '」', who: [a] };
-    if (rand() < 0.4) return { text: pick(WILD, rand), who: [] };
-    b = pick(WHO.filter(function (x) { return x !== a; }), rand);
-    return { text: a + 'と' + b + 'の「' + pick(EVENT, rand) + '」', who: [a, b] };
+    var a, how;
+    if (level === 'hard') {
+      if (rand() < 0.3) { a = pick(HARD, rand); return { text: a, who: [a] }; }
+      a = pick(ANIMAL, rand); how = pick(WITH, rand);
+    } else if (level === 'wild') { a = pick(ODD_BASE, rand); how = pick(ODD, rand); }
+    else { a = pick(level === 'easy' ? EASY : NORMAL, rand); return { text: a, who: [a] }; }
+    return { text: how + '「' + a + '」', who: [a] };
   }
   // 最近出たお題を避けて引く
   function drawTheme(level, rand, recent) {
@@ -92,6 +95,17 @@
   function samplesFor(theme, known) {
     var who = Array.isArray(theme.who) && theme.who.length ? theme.who : [theme.text];
     return who.slice(0, 2).filter(function (n) { return typeof n === 'string' && Object.prototype.hasOwnProperty.call(known, n); });
+  }
+  // 見本の形の数。目や口も1つ。ほっぺの色は数えない
+  function partsOf(ops) {
+    return ops.reduce(function (n, s) { return n + (s[0] === 'b' ? 0 : s[0] === 'l' ? s[1].split('M').length - 1 : 1); }, 0);
+  }
+  // ひとり何回描くか。choice が 0（おまかせ）なら、お題に足りるだけの回数にする
+  function perFor(theme, players, choice, known) {
+    if (choice) return choice;
+    var N = CONFIG.need, who = samplesFor(theme, known), total = N.free;
+    if (who.length) total = who.reduce(function (n, x) { return n + partsOf(known[x]); }, 0) * N.each + N.spare + (/「/.test(theme.text) ? N.extra : 0);
+    return Math.max(2, Math.ceil(Math.max(N.least, total) / players));
   }
   function levelLabel(id) {
     for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].id === id) return LEVELS[i].label;
@@ -117,9 +131,14 @@
   function turnOf(g, n) { return (g.first + n) % g.names.length; }
   function current(g) { return turnOf(g, g.strokes.length); }
   function isDone(g) { return !!g.ended || g.strokes.length >= g.total; }
-  // 途中で「かんせい」にする。reopen でつづきに戻せる
+  // 途中で「かんせい」にする。reopen でつづきに戻せる。最後まで描いたあとの reopen は、もう1まわり足す
   function finishEarly(g) { return isDone(g) || !g.strokes.length ? g : Object.assign({}, g, { ended: true }); }
-  function reopen(g) { return Object.assign({}, g, { ended: false }); }
+  function isFull(g) { return g.strokes.length >= g.total; }
+  function canReopen(g) { return !isFull(g) || g.per < CONFIG.strokes.max; }
+  function reopen(g) {
+    if (!canReopen(g)) return g;
+    return Object.assign({}, g, { ended: false }, isFull(g) ? { per: g.per + 1, total: g.total + g.names.length } : {});
+  }
   function addStroke(g, s) {
     if (isDone(g)) return g;
     var stroke = { t: s.t, c: s.c, w: s.w, p: s.p, n: current(g) };
@@ -242,8 +261,8 @@
   }
 
   return {
-    CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: SIMPLE.concat(WHO, THING), samplesFor: samplesFor, CHEERS: CHEERS, judge: judge, awards: awards, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
-    createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, finishEarly: finishEarly, reopen: reopen, addStroke: addStroke, undo: undo, extend: extend,
+    CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: EASY.concat(NORMAL, HARD), samplesFor: samplesFor, CHEERS: CHEERS, judge: judge, awards: awards, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
+    createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, finishEarly: finishEarly, isFull: isFull, canReopen: canReopen, reopen: reopen, perFor: perFor, addStroke: addStroke, undo: undo, extend: extend,
     toWork: toWork, validWork: validWork, validGame: validGame
   };
 });

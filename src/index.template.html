@@ -49,7 +49,7 @@
       <button type="button" class="mini" id="quit">やめる</button>
       <p class="theme" id="play-theme"></p>
     </header>
-    <div class="now"><div class="turn" id="turn" aria-live="polite"><b id="turn-mark"></b><strong id="turn-name"></strong><span id="turn-left"></span></div><button type="button" class="mini look" id="look" hidden>みほん</button></div>
+    <div class="now"><div class="turn" id="turn" aria-live="polite"><b id="turn-mark"></b><p><strong id="turn-name"></strong><span id="turn-left"></span></p></div><button type="button" class="mini look" id="look" hidden>みほん</button><button type="button" class="mini end" id="end">かんせい</button></div>
     <div class="easel" id="easel">
       <div class="board" id="board">
         <canvas id="paper" aria-label="みんなで描く紙。指で1画だけ描く"></canvas>
@@ -57,6 +57,7 @@
         <div class="flash" id="flash" aria-hidden="true"></div>
       </div>
       <p class="reveal-theme" id="reveal-theme" aria-live="polite"></p>
+      <div class="react" id="react" aria-hidden="true"><b id="react-say"></b><div class="crowd" id="crowd"></div></div>
     </div>
     <div class="deck">
       <div class="tools" id="tools">
@@ -71,10 +72,22 @@
       </div>
       <div class="finish" id="finish">
         <p class="made">できた！</p>
-        <button type="button" class="btn main" id="hang">がくに かざる</button>
+        <button type="button" class="btn main" id="hang">はっぴょうかい！</button>
         <button type="button" class="mini" id="undo-last">さいごを やりなおす</button>
+        <button type="button" class="mini" id="reopen">つづきを かく</button>
       </div>
     </div>
+  </section>
+
+  <section class="screen finale" data-name="finale" id="finale" data-step="closed" hidden>
+    <h2 id="finale-title"></h2>
+    <div class="hang"><canvas id="finale-art" role="img" aria-label="みんなで描いた絵"></canvas><svg class="hanamaru" id="hanamaru" viewBox="0 0 120 120" aria-hidden="true"></svg></div>
+    <div class="stage"><p class="who" id="finale-who" aria-hidden="true"></p><ul class="awards" id="awards"></ul></div>
+    <div class="crowd big" id="finale-crowd" aria-hidden="true"></div>
+    <div class="actions"><button type="button" class="btn main" id="finale-next">とばす</button></div>
+    <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+    <div class="curtain left" aria-hidden="true"></div><div class="curtain right" aria-hidden="true"></div>
+    <p class="opening">はっぴょうかい<br>はじまるよ！</p>
   </section>
 
   <section class="screen work" data-name="work" hidden>

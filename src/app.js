@@ -25,6 +25,7 @@
       names: Array.isArray(p.names) ? p.names.slice(0, C.players.max).map(function (n) { return E.cut(n, C.nameMax); }) : [],
       level: ids.indexOf(p.level) >= 0 ? p.level : 'easy',
       per: C.strokes.choices.indexOf(p.per) >= 0 ? p.per : C.strokes.initial,
+      mihon: E.MIHON.some(function (m) { return m.value === p.mihon; }) ? p.mihon : 'soft',
       own: E.cut(p.own, C.themeMax), sound: p.sound !== false, frame: p.frame !== false,
       recent: Array.isArray(p.recent) ? p.recent.slice(-C.recentThemes) : []
     };
@@ -108,9 +109,14 @@
       prefs.level = v; savePrefs(); $('own').hidden = v !== 'own';
       if (v === 'own') $('own').focus();
     });
+    options($('opt-mihon'), E.MIHON, prefs.mihon, function (v) { prefs.mihon = v; savePrefs(); showHint(); });
+    showHint();
     $('own').hidden = prefs.level !== 'own';
     $('own').value = prefs.own;
     showNames();
+  }
+  function showHint() {
+    $('mihon-hint').textContent = { soft: 'かみに うっすら でるよ。なぞっても いいよ。', peek: 'ボタンを おすと すこしだけ でるよ。', off: 'なにも みないで かくよ。' }[prefs.mihon];
   }
   function showNames() {
     var box = $('names');
@@ -128,6 +134,27 @@
       l.appendChild(dot); l.appendChild(input); box.appendChild(l);
     })(i);
   }
+
+  // --- みほん ---
+  var guide = null, peekTimer = 0;
+  function makeGuide() {
+    var names = E.samplesFor(game.theme, Dopa.samples);
+    hidePeek();
+    guide = names.length && prefs.mihon !== 'off' ? { color: A.sampleSheet(names, false), line: A.sampleSheet(names, true) } : null;
+    $('look').hidden = !guide;
+  }
+  function soft() { return guide && prefs.mihon === 'soft' && play.dataset.phase === 'draw'; }
+  function showPeek() {
+    if (!guide || live) return;
+    var c = $('peek'), g;
+    if (c.classList.contains('on')) { hidePeek(); return; }
+    c.width = C.paper.w; c.height = C.paper.h; g = c.getContext('2d');
+    g.fillStyle = '#fffefa'; g.fillRect(0, 0, c.width, c.height); g.drawImage(guide.color, 0, 0);
+    $('flash').classList.remove('on');
+    c.classList.add('on');
+    clearTimeout(peekTimer); peekTimer = setTimeout(hidePeek, C.peekMs);
+  }
+  function hidePeek() { clearTimeout(peekTimer); $('peek').classList.remove('on'); }
 
   // --- あそぶ ---
   var game = null, starter = 0, tool = [], live = null, locked = 0;
@@ -147,6 +174,7 @@
   }
   function openPlay(phase) {
     go('play');
+    makeGuide();
     setPhase(phase);
     layoutPaper();
   }
@@ -170,8 +198,9 @@
     $('turn-mark').textContent = Array.from(game.names[i])[0];
     $('turn-mark').style.background = C.marks[i];
     $('turn-mark').hidden = done;
+    $('turn-name').style.textAlign = done ? 'center' : '';
     $('turn-name').textContent = done ? 'みんなで かんせい！' : game.names[i] + ' の ばん';
-    $('turn-left').textContent = done ? '' : 'あと ' + (game.total - game.strokes.length) + 'かい';
+    $('turn-left').textContent = done ? '' : 'あと ' + (game.total - game.strokes.length);
     $('undo').disabled = !game.canUndo;
     $('ink').style.transform = 'none';
     if (!done) showTools();
@@ -215,7 +244,7 @@
   function drawBase() {
     var b = base.getContext('2d');
     b.setTransform(scale, 0, 0, scale, 0, 0);
-    A.paper(b, game.strokes);
+    A.paper(b, game.strokes, null, soft() ? guide.color : null);
     drawPaper();
   }
   function drawPaper() {
@@ -226,6 +255,7 @@
     // かいているあいだの「ぬる」は、うすく見せる
     if (live) A.stroke(p, live.s, live.s.t === 'fill' ? live.s.p.length - 1 : 0);
     A.texture(p);
+    if (soft()) { p.globalAlpha = 0.3; p.drawImage(guide.line, 0, 0); p.globalAlpha = 1; }
   }
   function at(e) {
     var r = paper.getBoundingClientRect();
@@ -242,6 +272,7 @@
     try { paper.setPointerCapture(e.pointerId); } catch (x) { /* 使えない端末では何もしない */ }
     $('undo').disabled = true;
     $('flash').classList.remove('on');
+    hidePeek();
     S.drawStart();
     drawPaper();
   }
@@ -268,8 +299,8 @@
     live = null;
     S.drawEnd();
     store(KEY.game, game);
+    if (E.isDone(game)) { setPhase('finish'); drawBase(); S.done(); return; }
     drawBase();
-    if (E.isDone(game)) { setPhase('finish'); S.done(); return; }
     showTurn();
     announce();
   }
@@ -424,8 +455,9 @@
   });
   on('start', function () { starter = 0; start(); });
   $('own').addEventListener('input', function () { prefs.own = E.cut($('own').value, C.themeMax); savePrefs(); });
-  on('take', function () { setPhase('draw'); announce(); });
-  on('reroll', function () { game = Object.assign({}, game, { theme: newTheme() }); setPhase('reveal'); S.theme(); });
+  on('take', function () { setPhase('draw'); drawBase(); announce(); });
+  on('look', showPeek);
+  on('reroll', function () { game = Object.assign({}, game, { theme: newTheme() }); makeGuide(); setPhase('reveal'); S.theme(); });
   on('speak', speak);
   on('undo', undo);
   on('undo-last', undo);

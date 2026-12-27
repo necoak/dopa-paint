@@ -6,17 +6,18 @@
   'use strict';
 
   var CONFIG = {
-    version: '0.1',
+    version: '0.2',
     paper: { w: 1000, h: 1200 },      // 絵の座標。保存も画像もこの座標で持つ
     players: { min: 2, max: 6, initial: 3 },
     strokes: { choices: [3, 5, 8], initial: 5 },
     ink: 2600,                        // 1画で引ける長さ（紙の幅が1000）
+    peekMs: 3000,                     // 「みほん」を押して見える時間
     minStep: 4,                       // これより近い点は間引く
     nameMax: 8,
     themeMax: 24,
     titleMax: 20,
     worksMax: 200,
-    recentThemes: 30,
+    recentThemes: 12,
     sizes: [14, 34, 80],
     colors: ['#23212b', '#e23b32', '#f58a1f', '#ffcf1f', '#8fcb3a', '#2c9a50', '#46bdea',
       '#2a5bd7', '#8a4fd0', '#ff86b0', '#8a5a33', '#ffd3ac', '#9aa0a8', '#ffffff'],
@@ -33,21 +34,24 @@
     { id: 'own', label: 'じぶんで' }
   ];
 
+  // 見本の出し方
+  var MIHON = [{ value: 'soft', label: 'うっすら' }, { value: 'peek', label: 'ちらっと' }, { value: 'off', label: 'なし' }];
+
   // お題は子どもが自分で読めるように、ひらがなとカタカナだけで書く（tests で検査）
-  var WHO = ['ねこ', 'いぬ', 'うさぎ', 'ぞう', 'きりん', 'ペンギン', 'たこ', 'かめ', 'かえる', 'ぶた', 'ひよこ', 'くま',
-    'パンダ', 'へび', 'かたつむり', 'さる', 'ライオン', 'かば', 'ハリネズミ', 'ふくろう', 'サメ', 'ゆきだるま', 'おばけ', 'ロボット',
-    'おひめさま', 'かいじゅう', 'きょうりゅう', 'まじょ', 'にんじゃ', 'うちゅうじん', 'サンタ', 'おに'];
-  var THING = ['りんご', 'バナナ', 'いちご', 'すいか', 'おにぎり', 'ケーキ', 'ソフトクリーム', 'ハンバーガー', 'めだまやき', 'おうち', 'くるま',
-    'でんしゃ', 'ひこうき', 'ふね', 'ロケット', 'かさ', 'ぼうし', 'めがね', 'にじ', 'ひまわり', 'おしろ', 'さかな', 'ちょうちょ', 'きのこ'];
-  var HOW = ['ねぼうした', 'おこった', 'うたう', 'おどる', 'そらをとぶ', 'おおなきする', 'まいごの', 'くいしんぼうの', 'はずかしがりの',
-    'おうさまになった', 'かぜをひいた', 'おふろにはいる', 'サングラスの', 'ムキムキの', 'うちゅうへいった', 'こたつからでない', 'おなかがすいた',
-    'かみをきりすぎた', 'さかだちする', 'すごくちいさい', 'アイドルになった', 'くつをなくした', 'つりをする', 'あまやどりする', 'とくいがおの', 'ラーメンをたべる'];
-  var EVENT = ['けっこんしき', 'うでずもう', 'おにごっこ', 'ピクニック', 'バンド', 'おおげんか', 'なかなおり', 'かくれんぼ', 'カラオケ', 'きねんしゃしん',
-    'つなひき', 'かいすいよく', 'おかしのいえ', 'おしょうがつ', 'はやぐいたいけつ', 'ににんさんきゃく', 'おとまりかい', 'ゆきがっせん'];
-  var WILD = ['げつようびのあさ', 'なつやすみさいごのひ', 'くしゃみのまえ', 'すごいいいわけ', 'おならのおと', 'おなかのなか', 'きのうみたゆめ', 'ひゃくねんごのまち',
-    'かぜのにおい', 'あしがしびれた', 'からいものをたべた', 'じゃんけんでまけた', 'わすれもの', 'さいこうのおやつ', 'ねむいきもち',
-    'おとしだまのゆくえ', 'しずかなおと', 'れいぞうこのうらがわ', 'ともだちのひみつ', 'じかんがとまった', 'まだいないどうぶつ', 'うみのそこのがっこう',
-    'かみなりのしょうたい', 'くものうえのおみせ', 'くつしたのくに', 'だれもしらないたべもの'];
+  // SIMPLE と WHO と THING の名前には、samples.js に見本の絵がある
+  var SIMPLE = ['りんご', 'バナナ', 'いちご', 'さくらんぼ', 'すいか', 'おにぎり', 'おだんご', 'めだまやき', 'ソフトクリーム', 'かがみもち', 'だるま',
+    'おひさま', 'おつきさま', 'ほし', 'ハート', 'にじ', 'おはな', 'チューリップ', 'きのこ', 'おうち', 'かさ', 'ぼうし', 'めがね', 'ゆきだるま',
+    'さかな', 'ひよこ', 'おばけ', 'ふうせん', 'くるま', 'ケーキ'];
+  var WHO = ['ねこ', 'いぬ', 'うさぎ', 'くま', 'パンダ', 'ぶた', 'かえる', 'ぞう', 'きりん', 'ライオン', 'さる', 'ペンギン', 'たこ', 'かめ', 'へび',
+    'ひよこ', 'おばけ', 'ゆきだるま', 'ロボット', 'かいじゅう', 'きょうりゅう', 'サンタ', 'おに', 'にんじゃ', 'うちゅうじん', 'おひめさま', 'まじょ'];
+  var THING = ['かたつむり', 'ちょうちょ', 'てんとうむし', 'くじら', 'でんしゃ', 'ひこうき', 'ふね', 'ロケット', 'ハンバーガー', 'おしろ'];
+  var HOW = ['おひるねする', 'おこった', 'わらう', 'ないている', 'うたう', 'おどる', 'そらをとぶ', 'おふろにはいる', 'サングラスの', 'おうさまになった',
+    'ラーメンをたべる', 'さかだちする', 'かさをさす', 'ぼうしをかぶった', 'ケーキをたべる', 'つりをする', 'ふうせんをもった', 'びっくりした'];
+  var EVENT = ['けっこんしき', 'うでずもう', 'おにごっこ', 'ピクニック', 'おおげんか', 'なかなおり', 'かくれんぼ', 'カラオケ',
+    'つなひき', 'かいすいよく', 'おしょうがつ', 'おとまりかい', 'ゆきがっせん'];
+  var WILD = ['げつようびのあさ', 'なつやすみさいごのひ', 'くしゃみのまえ', 'おならのおと', 'おなかのなか', 'きのうみたゆめ', 'ひゃくねんごのまち',
+    'あしがしびれた', 'からいものをたべた', 'じゃんけんでまけた', 'わすれもの', 'さいこうのおやつ', 'ねむいきもち',
+    'ともだちのひみつ', 'まだいないどうぶつ', 'うみのそこのがっこう', 'くものうえのおみせ', 'くつしたのくに', 'だれもしらないたべもの'];
 
   // シード付きの乱数（同じシードなら同じお題）
   function rng(seed) {
@@ -62,21 +66,29 @@
   }
   function pick(list, rand) { return list[Math.min(list.length - 1, Math.floor(rand() * list.length))]; }
 
+  // who は見本に出す絵の名前
   function rollTheme(level, rand) {
-    if (level === 'easy') return pick(WHO.concat(THING), rand);
-    if (level === 'normal') return pick(HOW, rand) + '「' + pick(WHO, rand) + '」';
-    if (level === 'hard') {
-      var a = pick(WHO, rand), b = pick(WHO.filter(function (x) { return x !== a; }), rand);
-      return a + 'と' + b + 'の「' + pick(EVENT, rand) + '」';
-    }
-    return pick(WILD, rand);
+    var a, b;
+    if (level === 'easy') { a = pick(SIMPLE, rand); return { text: a, who: [a] }; }
+    if (level === 'normal') { a = pick(WHO.concat(THING), rand); return { text: a, who: [a] }; }
+    a = pick(WHO, rand);
+    if (level === 'hard') return { text: pick(HOW, rand) + '「' + a + '」', who: [a] };
+    if (rand() < 0.4) return { text: pick(WILD, rand), who: [] };
+    b = pick(WHO.filter(function (x) { return x !== a; }), rand);
+    return { text: a + 'と' + b + 'の「' + pick(EVENT, rand) + '」', who: [a, b] };
   }
   // 最近出たお題を避けて引く
   function drawTheme(level, rand, recent) {
-    var lv = level === 'any' ? pick(['easy', 'normal', 'normal', 'hard', 'wild'], rand) : level;
-    var text = rollTheme(lv, rand);
-    for (var i = 0; i < 40 && recent && recent.indexOf(text) >= 0; i++) text = rollTheme(lv, rand);
-    return { level: lv, text: text };
+    var lv = level === 'any' ? pick(['easy', 'easy', 'normal', 'normal', 'hard', 'wild'], rand) : level;
+    var t = rollTheme(lv, rand);
+    // 種類の少ない「かんたん」でも引けるように、避けるのは最近の分だけ
+    for (var i = 0; i < 80 && recent && recent.indexOf(t.text) >= 0; i++) t = rollTheme(lv, rand);
+    return { level: lv, text: t.text, who: t.who };
+  }
+  // 見本に出す絵の名前。前の版の保存と、じぶんで書いたお題は、名前がちょうど同じときだけ
+  function samplesFor(theme, known) {
+    var who = Array.isArray(theme.who) && theme.who.length ? theme.who : [theme.text];
+    return who.slice(0, 2).filter(function (n) { return typeof n === 'string' && Object.prototype.hasOwnProperty.call(known, n); });
   }
   function levelLabel(id) {
     for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].id === id) return LEVELS[i].label;
@@ -95,7 +107,7 @@
     return {
       v: 1, names: names, per: o.per, total: names.length * o.per,
       first: ((o.first || 0) % names.length + names.length) % names.length,
-      theme: { level: o.theme.level, text: cut(o.theme.text, CONFIG.themeMax) || 'じゆう' },
+      theme: { level: o.theme.level, text: cut(o.theme.text, CONFIG.themeMax) || 'じゆう', who: o.theme.who || [] },
       strokes: [], canUndo: false
     };
   }
@@ -149,7 +161,7 @@
   }
 
   return {
-    CONFIG: CONFIG, LEVELS: LEVELS, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
+    CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: SIMPLE.concat(WHO, THING), samplesFor: samplesFor, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
     createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, addStroke: addStroke, undo: undo, extend: extend,
     toWork: toWork, validWork: validWork, validGame: validGame
   };

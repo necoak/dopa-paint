@@ -44,11 +44,41 @@
     ctx.lineWidth = s.w;
     ctx.stroke();
   }
-  // 紙と絵。ctx は紙の座標（1000×1200）に合わせてあること
-  function paper(ctx, strokes, partial) {
+  // --- 見本。保存する画像には入れない ---
+  function shape(s) {
+    var q;
+    if (s[0] === 'p' || s[0] === 'l') return new Path2D(s[1]);
+    q = new Path2D(); q.ellipse(s[1], s[2], s[3], s[0] === 'e' ? s[4] : s[3], 0, 0, Math.PI * 2);
+    return q;
+  }
+  // 見本を紙の大きさの1枚にする。lines なら、色のない線だけの絵
+  function sampleSheet(names, lines) {
+    var c = document.createElement('canvas'), g;
+    c.width = W; c.height = H; g = c.getContext('2d');
+    g.lineCap = g.lineJoin = 'round';
+    names.forEach(function (name, i) {
+      var k = names.length > 1 ? 4.7 : 8.6, x = names.length > 1 ? 20 + i * 490 : 70, y = names.length > 1 ? 330 : 84;
+      g.setTransform(k, 0, 0, k, x, y);
+      g.lineWidth = names.length > 1 ? 2.2 : 1.6;
+      Dopa.samples[name].forEach(function (s) {
+        var t = s[0], q = shape(s);
+        if (lines && t === 'b') return;
+        g.strokeStyle = '#23212b';
+        if (lines && t !== 'd' && !(t === 'e' && s[5] === '#23212b')) g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = t === 'e' ? s[5] : t === 'p' ? s[2] : t === 'd' ? '#23212b' : s[4];
+        if (t !== 'l') g.fill(q);
+        g.globalCompositeOperation = 'source-over';
+        if (t !== 'd' && t !== 'b') g.stroke(q);
+      });
+    });
+    return c;
+  }
+  // 紙と絵。ctx は紙の座標（1000×1200）に合わせてあること。under は絵の下にうっすら敷く見本
+  function paper(ctx, strokes, partial, under) {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     ctx.fillStyle = '#fffefa'; ctx.fillRect(0, 0, W, H);
+    if (under) { ctx.globalAlpha = 0.16; ctx.drawImage(under, 0, 0); ctx.globalAlpha = 1; }
     strokes.forEach(function (s) { stroke(ctx, s); });
     if (partial) stroke(ctx, partial.s, partial.upto);
     ctx.restore();
@@ -183,5 +213,5 @@
     return { v: 1, id: 'sample', at: 0, title: 'おたんじょうびの ねこ', theme: { level: 'normal', text: 'おたんじょうびの「ねこ」' }, names: ['あか', 'あお', 'きいろ'], strokes: s };
   }
 
-  Dopa.art = { stroke: stroke, paper: paper, texture: texture, framed: framed, image: image, sample: sample, FRAME: FRAME, dateText: dateText };
+  Dopa.art = { sampleSheet: sampleSheet, stroke: stroke, paper: paper, texture: texture, framed: framed, image: image, sample: sample, FRAME: FRAME, dateText: dateText };
 })();

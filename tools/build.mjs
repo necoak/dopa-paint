@@ -12,7 +12,7 @@ export function render() {
   const fill = {
     VERSION: CONFIG.version,
     STYLE: read('style.css'),
-    SCRIPT: ['engine.js', 'art.js', 'sound.js', 'app.js'].map(read).join('\n'),
+    SCRIPT: ['engine.js', 'samples.js', 'art.js', 'sound.js', 'app.js'].map(read).join('\n'),
   };
   return read('index.template.html').replace(/\{\{([A-Z]+)\}\}/g, (m, k) => {
     if (!(k in fill)) throw new Error(`差し込み口 ${m} の中身がない`);

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { render } from '../tools/build.mjs';
 
 const E = createRequire(import.meta.url)('../src/engine.js');
+const S = createRequire(import.meta.url)('../src/samples.js');
 const C = E.CONFIG;
 const line = { t: 'line', c: '#e23b32', w: 14, p: [0, 0, 10, 10] };
 const game = (o = {}) => E.createGame({ names: ['あ', 'い', 'う'], per: 3, theme: { level: 'easy', text: 'ねこ' }, first: 0, ...o });
@@ -47,6 +48,20 @@ test('お題：同じシードなら同じ。長さに収まり、子どもが�
       assert.match(t.text, /^[ぁ-んァ-ヶー「」]+$/, t.text);
     }
   }
+});
+
+test('見本：絵になるお題には必ず見本があり、使わない見本はない', () => {
+  for (const n of E.SUBJECTS) assert.ok(S[n], n);
+  for (const n of Object.keys(S)) assert.ok(E.SUBJECTS.includes(n), n);
+  const r = E.rng(3);
+  for (const [level, count] of [['easy', 1], ['normal', 1], ['hard', 1]]) {
+    for (let i = 0; i < 300; i++) assert.equal(E.samplesFor(E.drawTheme(level, r, []), S).length, count);
+  }
+  const wild = new Set(Array.from({ length: 200 }, () => E.samplesFor(E.drawTheme('wild', r, []), S).length));
+  assert.deepEqual([...wild].sort(), [0, 2]);
+  assert.deepEqual(E.samplesFor({ level: 'own', text: 'ねこ' }, S), ['ねこ']);
+  assert.deepEqual(E.samplesFor({ level: 'own', text: 'おにごっこ' }, S), []);
+  assert.deepEqual(E.samplesFor({ level: 'easy', text: 'x', who: ['constructor', 3] }, S), []);
 });
 
 test('お題：最近出たものは続けて出ない', () => {

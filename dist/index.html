@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="ドパ絵：1台のスマホを回して、1画ずつみんなで1枚の絵を描く。">
 <meta name="theme-color" content="#420a20">
-<meta name="dopa-version" content="0.1">
+<meta name="dopa-version" content="0.2">
 <title>ドパ絵　1画ずつ、みんなで1枚</title>
 <style>
 :root {
@@ -79,8 +79,12 @@ input::placeholder { color: var(--dim); opacity: 1; }
 .play { height: 100vh; height: 100dvh; min-height: 0; gap: .5rem; padding-left: .75rem; padding-right: .75rem; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .app[data-screen="play"] { overflow: hidden; }
 .bar { display: flex; align-items: center; gap: .6rem; min-height: 3rem; padding-right: 3.5rem; }
-.theme { flex: 1; min-width: 0; text-align: center; font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
-.turn { display: flex; align-items: center; gap: .6rem; background: var(--card); color: var(--ink); border-radius: 1.5rem; padding: .3rem .9rem .3rem .35rem; }
+.theme { flex: 1; min-width: 0; text-align: center; font-weight: 800; font-size: 1.05rem; line-height: 1.25; word-break: auto-phrase; text-wrap: balance; }
+.now { display: flex; gap: .5rem; height: 3.1rem; flex: none; }
+.look { background: var(--yellow); color: var(--ink); border-color: var(--yellow); border-radius: 1.5rem; }
+.play:not([data-phase="draw"]) .look { display: none; }
+.hint { word-break: auto-phrase; text-wrap: balance; font-size: .85rem; margin-top: .4rem; }
+.turn { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; background: var(--card); color: var(--ink); border-radius: 1.5rem; padding: .3rem .9rem .3rem .35rem; }
 .turn b { flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; color: #fff; font-size: 1.2rem; }
 .turn strong { flex: 1; min-width: 0; font-size: 1.2rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn span { color: var(--dim); font-weight: 700; font-size: .9rem; white-space: nowrap; }
@@ -88,6 +92,8 @@ input::placeholder { color: var(--dim); opacity: 1; }
 .board { position: relative; border: 8px solid #b9803a; border-radius: 8px; box-shadow: 0 10px 24px rgba(20, 0, 10, .5); transition: transform .6s cubic-bezier(.2, .8, .3, 1); background: #fffefa; }
 .board canvas { display: block; touch-action: none; cursor: crosshair; }
 .play[data-phase="reveal"] .board { transform: rotateX(42deg) rotateZ(-5deg) scale(.86); }
+.board .peek { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.board .peek.on { opacity: 1; }
 .flash {
   position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; opacity: 0;
   font-weight: 800; font-size: 1.9rem; line-height: 1.3; color: #fff;
@@ -162,6 +168,9 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
 @media (max-width: 350px) {
   .sizes { gap: .1rem; }
   .undo { font-size: .85rem; padding: 0 .5rem; }
+  .look { padding: 0 .7rem; }
+  .turn strong { font-size: 1.05rem; }
+  .turn { gap: .4rem; }
   .sizes .fill { padding: 0 .4rem; }
   .flash { font-size: 1.4rem; }
   .lead { font-size: .9rem; }
@@ -187,7 +196,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
       <button type="button" class="btn main" id="to-setup">みんなで かく</button>
       <button type="button" class="btn" id="to-gallery">びじゅつかん<small id="count"></small></button>
     </div>
-    <p class="foot"><a id="series" href="../" hidden>ドパシリーズのほかのゲーム</a><span>ver 0.1</span></p>
+    <p class="foot"><a id="series" href="../" hidden>ドパシリーズのほかのゲーム</a><span>ver 0.2</span></p>
   </section>
 
   <section class="screen setup" data-name="setup" hidden>
@@ -198,6 +207,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
       <fieldset><legend>なまえ</legend><div class="names" id="names"></div></fieldset>
       <fieldset><legend>おだい</legend><div class="opts three" id="opt-level"></div>
         <input type="text" id="own" class="own" maxlength="24" placeholder="おだいを かく" aria-label="じぶんで決めるお題" autocomplete="off" hidden></fieldset>
+      <fieldset><legend>みほん</legend><div class="opts" id="opt-mihon"></div><p class="hint" id="mihon-hint"></p></fieldset>
       <fieldset><legend>ひとり なんかい かく</legend><div class="opts" id="opt-per"></div></fieldset>
     </div>
     <div class="actions">
@@ -211,10 +221,11 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
       <button type="button" class="mini" id="quit">やめる</button>
       <p class="theme" id="play-theme"></p>
     </header>
-    <div class="turn" id="turn" aria-live="polite"><b id="turn-mark"></b><strong id="turn-name"></strong><span id="turn-left"></span></div>
+    <div class="now"><div class="turn" id="turn" aria-live="polite"><b id="turn-mark"></b><strong id="turn-name"></strong><span id="turn-left"></span></div><button type="button" class="mini look" id="look" hidden>みほん</button></div>
     <div class="easel" id="easel">
       <div class="board" id="board">
         <canvas id="paper" aria-label="みんなで描く紙。指で1画だけ描く"></canvas>
+        <canvas class="peek" id="peek" aria-hidden="true"></canvas>
         <div class="flash" id="flash" aria-hidden="true"></div>
       </div>
       <p class="reveal-theme" id="reveal-theme" aria-live="polite"></p>
@@ -268,17 +279,18 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   'use strict';
 
   var CONFIG = {
-    version: '0.1',
+    version: '0.2',
     paper: { w: 1000, h: 1200 },      // 絵の座標。保存も画像もこの座標で持つ
     players: { min: 2, max: 6, initial: 3 },
     strokes: { choices: [3, 5, 8], initial: 5 },
     ink: 2600,                        // 1画で引ける長さ（紙の幅が1000）
+    peekMs: 3000,                     // 「みほん」を押して見える時間
     minStep: 4,                       // これより近い点は間引く
     nameMax: 8,
     themeMax: 24,
     titleMax: 20,
     worksMax: 200,
-    recentThemes: 30,
+    recentThemes: 12,
     sizes: [14, 34, 80],
     colors: ['#23212b', '#e23b32', '#f58a1f', '#ffcf1f', '#8fcb3a', '#2c9a50', '#46bdea',
       '#2a5bd7', '#8a4fd0', '#ff86b0', '#8a5a33', '#ffd3ac', '#9aa0a8', '#ffffff'],
@@ -295,21 +307,24 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     { id: 'own', label: 'じぶんで' }
   ];
 
+  // 見本の出し方
+  var MIHON = [{ value: 'soft', label: 'うっすら' }, { value: 'peek', label: 'ちらっと' }, { value: 'off', label: 'なし' }];
+
   // お題は子どもが自分で読めるように、ひらがなとカタカナだけで書く（tests で検査）
-  var WHO = ['ねこ', 'いぬ', 'うさぎ', 'ぞう', 'きりん', 'ペンギン', 'たこ', 'かめ', 'かえる', 'ぶた', 'ひよこ', 'くま',
-    'パンダ', 'へび', 'かたつむり', 'さる', 'ライオン', 'かば', 'ハリネズミ', 'ふくろう', 'サメ', 'ゆきだるま', 'おばけ', 'ロボット',
-    'おひめさま', 'かいじゅう', 'きょうりゅう', 'まじょ', 'にんじゃ', 'うちゅうじん', 'サンタ', 'おに'];
-  var THING = ['りんご', 'バナナ', 'いちご', 'すいか', 'おにぎり', 'ケーキ', 'ソフトクリーム', 'ハンバーガー', 'めだまやき', 'おうち', 'くるま',
-    'でんしゃ', 'ひこうき', 'ふね', 'ロケット', 'かさ', 'ぼうし', 'めがね', 'にじ', 'ひまわり', 'おしろ', 'さかな', 'ちょうちょ', 'きのこ'];
-  var HOW = ['ねぼうした', 'おこった', 'うたう', 'おどる', 'そらをとぶ', 'おおなきする', 'まいごの', 'くいしんぼうの', 'はずかしがりの',
-    'おうさまになった', 'かぜをひいた', 'おふろにはいる', 'サングラスの', 'ムキムキの', 'うちゅうへいった', 'こたつからでない', 'おなかがすいた',
-    'かみをきりすぎた', 'さかだちする', 'すごくちいさい', 'アイドルになった', 'くつをなくした', 'つりをする', 'あまやどりする', 'とくいがおの', 'ラーメンをたべる'];
-  var EVENT = ['けっこんしき', 'うでずもう', 'おにごっこ', 'ピクニック', 'バンド', 'おおげんか', 'なかなおり', 'かくれんぼ', 'カラオケ', 'きねんしゃしん',
-    'つなひき', 'かいすいよく', 'おかしのいえ', 'おしょうがつ', 'はやぐいたいけつ', 'ににんさんきゃく', 'おとまりかい', 'ゆきがっせん'];
-  var WILD = ['げつようびのあさ', 'なつやすみさいごのひ', 'くしゃみのまえ', 'すごいいいわけ', 'おならのおと', 'おなかのなか', 'きのうみたゆめ', 'ひゃくねんごのまち',
-    'かぜのにおい', 'あしがしびれた', 'からいものをたべた', 'じゃんけんでまけた', 'わすれもの', 'さいこうのおやつ', 'ねむいきもち',
-    'おとしだまのゆくえ', 'しずかなおと', 'れいぞうこのうらがわ', 'ともだちのひみつ', 'じかんがとまった', 'まだいないどうぶつ', 'うみのそこのがっこう',
-    'かみなりのしょうたい', 'くものうえのおみせ', 'くつしたのくに', 'だれもしらないたべもの'];
+  // SIMPLE と WHO と THING の名前には、samples.js に見本の絵がある
+  var SIMPLE = ['りんご', 'バナナ', 'いちご', 'さくらんぼ', 'すいか', 'おにぎり', 'おだんご', 'めだまやき', 'ソフトクリーム', 'かがみもち', 'だるま',
+    'おひさま', 'おつきさま', 'ほし', 'ハート', 'にじ', 'おはな', 'チューリップ', 'きのこ', 'おうち', 'かさ', 'ぼうし', 'めがね', 'ゆきだるま',
+    'さかな', 'ひよこ', 'おばけ', 'ふうせん', 'くるま', 'ケーキ'];
+  var WHO = ['ねこ', 'いぬ', 'うさぎ', 'くま', 'パンダ', 'ぶた', 'かえる', 'ぞう', 'きりん', 'ライオン', 'さる', 'ペンギン', 'たこ', 'かめ', 'へび',
+    'ひよこ', 'おばけ', 'ゆきだるま', 'ロボット', 'かいじゅう', 'きょうりゅう', 'サンタ', 'おに', 'にんじゃ', 'うちゅうじん', 'おひめさま', 'まじょ'];
+  var THING = ['かたつむり', 'ちょうちょ', 'てんとうむし', 'くじら', 'でんしゃ', 'ひこうき', 'ふね', 'ロケット', 'ハンバーガー', 'おしろ'];
+  var HOW = ['おひるねする', 'おこった', 'わらう', 'ないている', 'うたう', 'おどる', 'そらをとぶ', 'おふろにはいる', 'サングラスの', 'おうさまになった',
+    'ラーメンをたべる', 'さかだちする', 'かさをさす', 'ぼうしをかぶった', 'ケーキをたべる', 'つりをする', 'ふうせんをもった', 'びっくりした'];
+  var EVENT = ['けっこんしき', 'うでずもう', 'おにごっこ', 'ピクニック', 'おおげんか', 'なかなおり', 'かくれんぼ', 'カラオケ',
+    'つなひき', 'かいすいよく', 'おしょうがつ', 'おとまりかい', 'ゆきがっせん'];
+  var WILD = ['げつようびのあさ', 'なつやすみさいごのひ', 'くしゃみのまえ', 'おならのおと', 'おなかのなか', 'きのうみたゆめ', 'ひゃくねんごのまち',
+    'あしがしびれた', 'からいものをたべた', 'じゃんけんでまけた', 'わすれもの', 'さいこうのおやつ', 'ねむいきもち',
+    'ともだちのひみつ', 'まだいないどうぶつ', 'うみのそこのがっこう', 'くものうえのおみせ', 'くつしたのくに', 'だれもしらないたべもの'];
 
   // シード付きの乱数（同じシードなら同じお題）
   function rng(seed) {
@@ -324,21 +339,29 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   }
   function pick(list, rand) { return list[Math.min(list.length - 1, Math.floor(rand() * list.length))]; }
 
+  // who は見本に出す絵の名前
   function rollTheme(level, rand) {
-    if (level === 'easy') return pick(WHO.concat(THING), rand);
-    if (level === 'normal') return pick(HOW, rand) + '「' + pick(WHO, rand) + '」';
-    if (level === 'hard') {
-      var a = pick(WHO, rand), b = pick(WHO.filter(function (x) { return x !== a; }), rand);
-      return a + 'と' + b + 'の「' + pick(EVENT, rand) + '」';
-    }
-    return pick(WILD, rand);
+    var a, b;
+    if (level === 'easy') { a = pick(SIMPLE, rand); return { text: a, who: [a] }; }
+    if (level === 'normal') { a = pick(WHO.concat(THING), rand); return { text: a, who: [a] }; }
+    a = pick(WHO, rand);
+    if (level === 'hard') return { text: pick(HOW, rand) + '「' + a + '」', who: [a] };
+    if (rand() < 0.4) return { text: pick(WILD, rand), who: [] };
+    b = pick(WHO.filter(function (x) { return x !== a; }), rand);
+    return { text: a + 'と' + b + 'の「' + pick(EVENT, rand) + '」', who: [a, b] };
   }
   // 最近出たお題を避けて引く
   function drawTheme(level, rand, recent) {
-    var lv = level === 'any' ? pick(['easy', 'normal', 'normal', 'hard', 'wild'], rand) : level;
-    var text = rollTheme(lv, rand);
-    for (var i = 0; i < 40 && recent && recent.indexOf(text) >= 0; i++) text = rollTheme(lv, rand);
-    return { level: lv, text: text };
+    var lv = level === 'any' ? pick(['easy', 'easy', 'normal', 'normal', 'hard', 'wild'], rand) : level;
+    var t = rollTheme(lv, rand);
+    // 種類の少ない「かんたん」でも引けるように、避けるのは最近の分だけ
+    for (var i = 0; i < 80 && recent && recent.indexOf(t.text) >= 0; i++) t = rollTheme(lv, rand);
+    return { level: lv, text: t.text, who: t.who };
+  }
+  // 見本に出す絵の名前。前の版の保存と、じぶんで書いたお題は、名前がちょうど同じときだけ
+  function samplesFor(theme, known) {
+    var who = Array.isArray(theme.who) && theme.who.length ? theme.who : [theme.text];
+    return who.slice(0, 2).filter(function (n) { return typeof n === 'string' && Object.prototype.hasOwnProperty.call(known, n); });
   }
   function levelLabel(id) {
     for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].id === id) return LEVELS[i].label;
@@ -357,7 +380,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     return {
       v: 1, names: names, per: o.per, total: names.length * o.per,
       first: ((o.first || 0) % names.length + names.length) % names.length,
-      theme: { level: o.theme.level, text: cut(o.theme.text, CONFIG.themeMax) || 'じゆう' },
+      theme: { level: o.theme.level, text: cut(o.theme.text, CONFIG.themeMax) || 'じゆう', who: o.theme.who || [] },
       strokes: [], canUndo: false
     };
   }
@@ -411,9 +434,122 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   }
 
   return {
-    CONFIG: CONFIG, LEVELS: LEVELS, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
+    CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: SIMPLE.concat(WHO, THING), samplesFor: samplesFor, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
     createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, addStroke: addStroke, undo: undo, extend: extend,
     toWork: toWork, validWork: validWork, validGame: validGame
+  };
+});
+// 見本の絵。お題の名前 → 100×120 のマスに置く形の並び（下から順に重ねる）。
+//   ['e', cx, cy, rx, ry, 色]  まる（ふちあり）   ['p', 'path', 色]  形（ふちあり）
+//   ['l', 'path']              線だけ             ['d', cx, cy, r]   黒い点（目など）
+//   ['b', cx, cy, r, 色]       ふちのない色（ほっぺ。線だけの見本には出さない）
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.Dopa = root.Dopa || {}).samples = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var R = '#e23b32', O = '#f58a1f', Y = '#ffcf1f', LG = '#8fcb3a', G = '#2c9a50', S = '#46bdea', B = '#2a5bd7', V = '#8a4fd0',
+    K = '#ff86b0', N = '#8a5a33', F = '#ffd3ac', H = '#9aa0a8', W = '#ffffff', D = '#23212b';
+  function e(x, y, rx, ry, c) { return ['e', x, y, rx, ry, c]; }
+  function p(d, c) { return ['p', d, c]; }
+  function l(d) { return ['l', d]; }
+  function d(x, y, r) { return ['d', x, y, r || 3]; }
+  function b(x, y, r, c) { return ['b', x, y, r, c || K]; }
+  var SMILE = 'M42 60Q50 69 58 60';
+
+  // すわった動物。耳や鼻だけ変える
+  function animal(o) {
+    var c = o.c, s = [];
+    if (o.back) s = s.concat(o.back);
+    s.push(e(50, 92, 23, 22, o.body || c));
+    if (o.belly) s.push(e(50, 96, 14, 15, o.belly));
+    s.push(e(35, 112, 10, 6, o.foot || c), e(65, 112, 10, 6, o.foot || c));
+    s = s.concat(o.ears || []);
+    s.push(e(50, 48, 31, 27, c));
+    s = s.concat(o.patch || []);
+    s.push(d(38, 45, 3.2), d(62, 45, 3.2), b(28, 55, 4.5), b(72, 55, 4.5));
+    if (o.snout) s.push(e(50, 58, 13, 9, o.snout));
+    return s.concat(o.face || [d(50, 54, 2.8), l('M50 56V61M42 60Q46 66 50 61Q54 66 58 60')], o.front || []);
+  }
+  // 立っている人。頭のかざりと服だけ変える
+  function person(o) {
+    return (o.back || []).concat([
+      p('M37 66L22 88L29 93L41 78Z', o.sleeve || o.wear), p('M63 66L78 88L71 93L59 78Z', o.sleeve || o.wear), e(24, 93, 5, 5, o.skin || F), e(76, 93, 5, 5, o.skin || F)
+    ], o.skirt ? [p(o.skirt, o.wear)] : [p('M38 92H49V112H36Z', o.legs || o.wear), p('M51 92H62L64 112H51Z', o.legs || o.wear), p('M36 64H64L66 96H34Z', o.wear)], o.mid || [],
+      [e(50, 44, 22, 21, o.skin || F)], o.hair || [], [d(42, 45), d(58, 45), b(35, 52, 4), b(65, 52, 4)], o.face || [l('M44 53Q50 60 56 53')], o.front || []);
+  }
+  var pointy = function (c) { return [p('M22 40L20 10L44 25Z', c), p('M78 40L80 10L56 25Z', c)]; };
+  var round = function (c, y) { return [e(25, y || 26, 10, 10, c), e(75, y || 26, 10, 10, c)]; };
+  var wheel = function (x, y, r) { return [e(x, y, r, r, D), e(x, y, r * 0.45, r * 0.45, W)]; };
+
+  return {
+    // --- かんたん：まる・さんかく・しかくで描けるもの ---
+    'りんご': [p('M50 38C30 24 12 40 14 64C16 92 34 108 50 100C66 108 84 92 86 64C88 40 70 24 50 38Z', R), l('M50 38Q49 26 54 16'), p('M54 24Q66 8 80 16Q72 32 54 24Z', LG)],
+    'バナナ': [p('M22 22Q26 78 82 86Q88 88 86 94Q50 112 24 84Q6 60 14 24Z', Y), p('M13 25L12 14H22L23 24Z', N), l('M20 40Q26 78 66 92')],
+    'いちご': [p('M50 106Q14 78 16 48Q20 32 50 36Q80 32 84 48Q86 78 50 106Z', R), p('M50 38L34 48L32 36L18 32L36 26L50 14L64 26L82 32L68 36L66 48Z', LG), d(34, 60, 2), d(50, 58, 2), d(66, 60, 2), d(42, 74, 2), d(58, 74, 2), d(50, 90, 2)],
+    'さくらんぼ': [l('M32 74Q36 40 62 18Q64 44 70 80'), p('M62 18Q82 6 92 24Q76 34 62 18Z', LG), e(30, 86, 17, 17, R), e(70, 92, 17, 17, R)],
+    'すいか': [p('M8 46A42 46 0 0 0 92 46Z', G), p('M17 46A33 36 0 0 0 83 46Z', R), d(36, 58, 2.4), d(50, 56, 2.4), d(64, 58, 2.4), d(43, 69, 2.4), d(57, 69, 2.4)],
+    'おにぎり': [p('M50 16Q56 16 61 24L90 80Q96 98 78 100H22Q4 98 10 80L39 24Q44 16 50 16Z', W), p('M34 68H66V100H34Z', D)],
+    'おだんご': [l('M50 8V114'), e(50, 28, 17, 16, K), e(50, 58, 17, 16, W), e(50, 88, 17, 16, LG)],
+    'めだまやき': [p('M48 26C66 18 78 34 88 44C100 62 82 74 78 88C66 106 48 92 34 96C12 98 14 76 10 62C6 40 28 40 48 26Z', W), e(50, 60, 18, 17, Y)],
+    'ソフトクリーム': [p('M28 62L50 114L72 62Z', O), l('M36 78L58 62M43 95L68 68M64 78L42 62'), p('M22 62Q16 48 32 46Q26 32 42 30Q42 18 54 8Q54 22 62 30Q74 34 68 46Q84 48 78 62Z', W)],
+    'かがみもち': [p('M14 92H86L80 110H20Z', O), e(50, 78, 36, 17, W), e(50, 54, 25, 14, W), e(50, 32, 12, 11, O), p('M50 21Q56 10 66 14Q62 24 50 21Z', G)],
+    'だるま': [p('M50 12C82 12 92 48 88 78C84 108 16 108 12 78C8 48 18 12 50 12Z', R), p('M50 30C74 26 80 42 74 56C68 70 32 70 26 56C20 42 26 26 50 30Z', F), e(39, 47, 7, 7, W), e(61, 47, 7, 7, W), d(39, 47), d(61, 47), l('M44 60Q50 64 56 60'), l('M38 80Q50 92 62 80')],
+    'おひさま': [p('M50 8L58 24L74 14L74 32L92 34L82 50L98 60L82 70L92 86L74 88L74 106L58 96L50 112L42 96L26 106L26 88L8 86L18 70L2 60L18 50L8 34L26 32L26 14L42 24Z', O), e(50, 60, 27, 27, Y), d(41, 56), d(59, 56), l('M40 66Q50 76 60 66')],
+    'おつきさま': [p('M62 14A48 48 0 1 0 90 82A40 40 0 0 1 62 14Z', Y), d(34, 58), l('M34 76Q42 82 50 76')],
+    'ほし': [p('M50 10L62 44H98L69 65L80 100L50 79L20 100L31 65L2 44H38Z', Y), d(43, 56), d(57, 56), l('M43 66Q50 73 57 66')],
+    'ハート': [p('M50 106C10 74 4 54 8 38C14 16 42 16 50 38C58 16 86 16 92 38C96 54 90 74 50 106Z', R)],
+    'にじ': [p('M4 92A46 60 0 0 1 96 92H86A36 48 0 0 0 14 92Z', R), p('M14 92A36 48 0 0 1 86 92H76A26 36 0 0 0 24 92Z', Y), p('M24 92A26 36 0 0 1 76 92H66A16 24 0 0 0 34 92Z', S), p('M2 100Q-1 86 12 88Q18 78 28 86Q40 86 38 100Z', W), p('M62 100Q60 86 72 86Q82 78 88 88Q101 86 98 100Z', W)],
+    'おはな': [l('M50 62V114'), p('M50 100Q28 98 24 80Q46 80 50 100Z', LG), p('M50 94Q72 92 76 74Q54 74 50 94Z', LG), e(50, 20, 13, 14, K), e(69, 33, 13, 13, K), e(62, 55, 13, 13, K), e(38, 55, 13, 13, K), e(31, 33, 13, 13, K), e(50, 39, 12, 12, Y)],
+    'きのこ': [p('M36 60H64Q62 84 70 104Q50 114 30 104Q38 84 36 60Z', F), p('M6 64Q8 16 50 14Q92 16 94 64Q50 76 6 64Z', R), e(30, 46, 9, 8, W), e(56, 32, 9, 8, W), e(74, 52, 8, 7, W)],
+    'おうち': [p('M18 56H82V108H18Z', Y), p('M50 12L96 58H4Z', R), p('M42 78H60V108H42Z', N), p('M26 66H38V80H26Z', S), p('M66 66H78V80H66Z', S)],
+    'かさ': [p('M6 60Q10 16 50 14Q90 16 94 60Q83 50 72 60Q61 50 50 60Q39 50 28 60Q17 50 6 60Z', S), l('M50 6V14M50 60V98Q50 110 40 110Q31 110 31 100'), l('M50 14Q30 34 28 60M50 14Q70 34 72 60')],
+    'ぼうし': [p('M22 84Q20 34 50 32Q80 34 78 84Z', Y), p('M22 84Q20 74 21 68Q50 78 79 68Q80 76 78 84Z', R), e(50, 88, 46, 11, Y)],
+    'めがね': [e(26, 60, 21, 21, S), e(74, 60, 21, 21, S), l('M47 56Q50 50 53 56M5 56L2 46M95 56L98 46')],
+    'ゆきだるま': [e(50, 84, 32, 28, W), e(50, 42, 23, 21, W), p('M34 26L38 4H64L67 26Z', B), d(42, 40), d(58, 40), p('M50 45L64 50L50 52Z', O), p('M28 58Q50 70 72 58L74 66Q50 78 26 66Z', R), d(50, 84, 2.6), d(50, 97, 2.6), l('M19 78L4 64M81 78L96 64')],
+    'さかな': [p('M70 60L96 36V84Z', O), p('M6 60Q24 28 52 32Q70 38 78 60Q70 82 52 88Q24 92 6 60Z', O), d(26, 54), l('M38 44Q48 60 38 76'), l('M54 50Q60 60 54 70')],
+    'ひよこ': [l('M40 98V112H32M60 98V112H68'), e(50, 62, 36, 38, Y), l('M50 24Q46 14 52 8M50 24Q58 18 60 12'), d(38, 52), d(62, 52), p('M43 60L50 56L57 60L50 68Z', O), b(29, 62, 4.5), b(71, 62, 4.5), p('M15 62Q4 72 12 82Q22 80 22 72Z', Y), p('M85 62Q96 72 88 82Q78 80 78 72Z', Y)],
+    'おばけ': [p('M18 104V54Q20 12 50 12Q80 12 82 54V104L71 94L60 106L50 94L40 106L29 94Z', W), e(39, 48, 5, 7, D), e(61, 48, 5, 7, D), e(50, 68, 7, 8, R), b(28, 60, 4.5), b(72, 60, 4.5)],
+    'ふうせん': [l('M50 80Q42 92 52 100Q58 108 50 118'), p('M50 82L43 90H57Z', R), p('M50 82C24 72 16 54 18 38C22 6 78 6 82 38C84 54 76 72 50 82Z', R), l('M32 34Q34 24 42 20')],
+    'くるま': [p('M22 60L32 36H66L78 60Z', S), l('M50 36V60'), p('M6 60H86Q96 62 96 72V88H4V68Q4 62 6 60Z', R), e(90, 70, 4, 4, Y)].concat(wheel(26, 88, 12), wheel(74, 88, 12)),
+    'ケーキ': [p('M14 60H86V102H14Z', W), p('M14 60H86V72Q80 82 74 72Q68 82 62 72Q56 82 50 72Q44 82 38 72Q32 82 26 72Q20 82 14 72Z', K), p('M44 36H56V60H44Z', S), p('M50 14Q62 28 50 34Q38 28 50 14Z', Y), e(26, 53, 8, 8, R), e(74, 53, 8, 8, R)],
+    'チューリップ': [l('M50 60V114'), p('M50 112Q22 104 20 70Q44 82 50 112Z', LG), p('M50 112Q78 104 80 70Q56 82 50 112Z', LG), p('M28 18L40 32L50 14L60 32L72 18Q80 62 50 64Q20 62 28 18Z', R)],
+
+    // --- ふつう：どうぶつ・のりもの・ひと ---
+    'ねこ': animal({ c: O, ears: pointy(O), front: [l('M20 52L4 48M20 58L4 60M80 52L96 48M80 58L96 60')], back: [p('M70 100Q94 100 88 74Q86 66 80 72Q84 90 68 90Z', O)] }),
+    'いぬ': animal({ c: F, snout: W, belly: W, patch: [p('M24 30Q6 28 8 58Q14 72 26 58Z', N), p('M76 30Q94 28 92 58Q86 72 74 58Z', N)] }),
+    'うさぎ': animal({ c: W, ears: [e(36, 18, 8, 17, W), e(64, 18, 8, 17, W), b(36, 18, 4), b(64, 18, 4)] }),
+    'くま': animal({ c: N, ears: round(N), snout: F, belly: F }),
+    'パンダ': animal({ c: W, body: W, foot: D, ears: round(D), patch: [e(38, 46, 8, 9, D), e(62, 46, 8, 9, D), e(38, 45, 3.6, 3.6, W), e(62, 45, 3.6, 3.6, W)] }),
+    'ぶた': animal({ c: K, ears: [p('M24 34L22 14L42 24Z', K), p('M76 34L78 14L58 24Z', K)], face: [e(50, 56, 12, 9, F), d(46, 56, 2.2), d(54, 56, 2.2), l('M44 68Q50 72 56 68')] }),
+    'かえる': animal({ c: LG, belly: W, ears: [e(32, 24, 12, 12, LG), e(68, 24, 12, 12, LG)], patch: [e(32, 23, 6, 6, W), e(68, 23, 6, 6, W), d(32, 23), d(68, 23)], face: [l('M28 56Q50 74 72 56')] }).filter(function (s) { return !(s[0] === 'd' && s[2] === 45); }),
+    'ぞう': animal({ c: S, ears: [e(16, 46, 16, 21, S), e(84, 46, 16, 21, S)], face: [p('M42 50Q40 78 26 80Q20 86 28 90Q56 92 58 50Z', S), l('M44 62H56M42 70H54')] }),
+    'きりん': [p('M30 78H76V92H30Z', Y), l('M34 92V114M46 92V114M62 92V114M72 92V114M76 80L88 94'), p('M28 88L30 36H46L48 80Z', Y), l('M32 22L28 8M42 22L44 8'), e(28, 8, 3, 3, N), e(44, 8, 3, 3, N), e(33, 32, 19, 12, Y), d(32, 29), d(20, 34, 1.6), e(39, 54, 4, 5, N), e(37, 70, 4, 5, N), e(56, 84, 6, 5, N), e(69, 85, 4, 4, N)],
+    'ライオン': animal({ c: Y, ears: [e(50, 48, 44, 40, O)], snout: W, belly: W }),
+    'さる': animal({ c: N, belly: F, ears: [e(17, 48, 10, 11, F), e(83, 48, 10, 11, F)], patch: [p('M50 34Q58 26 68 32Q80 44 68 60Q50 78 32 60Q20 44 32 32Q42 26 50 34Z', F)], face: [d(47, 55, 1.6), d(53, 55, 1.6), l(SMILE)] }),
+    'ペンギン': [e(36, 110, 11, 6, O), e(64, 110, 11, 6, O), p('M22 58Q4 74 10 92Q22 88 26 76Z', B), p('M78 58Q96 74 90 92Q78 88 74 76Z', B), e(50, 62, 32, 48, B), p('M50 34Q60 26 68 34Q76 48 70 60Q80 104 50 106Q20 104 30 60Q24 48 32 34Q40 26 50 34Z', W), d(40, 44), d(60, 44), p('M42 52H58L50 62Z', O), b(33, 54, 4), b(67, 54, 4)],
+    'たこ': [p('M20 66Q4 78 10 98Q18 104 20 94Q18 84 30 80Z', R), p('M80 66Q96 78 90 98Q82 104 80 94Q82 84 70 80Z', R), p('M30 74Q22 92 30 110Q40 112 38 102Q36 90 44 80Z', R), p('M70 74Q78 92 70 110Q60 112 62 102Q64 90 56 80Z', R), p('M44 78Q42 96 46 112Q54 114 54 104Q52 92 56 78Z', R), e(50, 46, 37, 37, R), d(38, 46, 3.4), d(62, 46, 3.4), e(50, 60, 7, 6, F), b(28, 56, 4.5), b(72, 56, 4.5)],
+    'かめ': [e(88, 62, 11, 11, LG), e(24, 94, 9, 9, LG), e(66, 94, 9, 9, LG), p('M8 88L2 94L10 94Z', LG), p('M8 88Q8 34 44 34Q80 34 80 88Z', G), l('M30 40L26 60L42 74L60 60L56 38M26 60L10 72M60 60L78 72M42 74V88'), d(91, 59), l('M88 68Q93 70 96 66')],
+    'へび': [p('M20 104Q4 90 20 78H66Q76 72 66 64H34Q12 56 22 38Q30 26 46 30V42Q36 40 36 48H70Q96 58 86 82Q82 92 68 92H34Q30 96 38 104Z', LG), e(54, 32, 19, 14, LG), d(56, 28), l('M72 34H86L92 30M86 34L92 38'), l('M46 48V64M62 78V92M34 78V92')],
+    'かたつむり': [p('M8 104Q8 94 22 94H66Q74 80 72 58Q74 46 86 50Q96 56 92 78Q88 104 70 104Z', Y), l('M78 50L74 32M86 50L92 32'), e(74, 30, 3, 3, D), e(92, 30, 3, 3, D), e(40, 66, 31, 30, O), l('M40 66Q46 60 50 68Q48 80 36 78Q24 70 30 56Q42 44 56 54Q66 68 56 84'), d(84, 62, 2.6), l('M80 72Q85 76 89 70')],
+    'ちょうちょ': [p('M50 56Q28 14 10 22Q-2 46 20 62Q34 68 50 62Z', S), p('M50 56Q72 14 90 22Q102 46 80 62Q66 68 50 62Z', S), p('M50 62Q22 66 16 86Q26 108 42 92Q50 80 50 62Z', K), p('M50 62Q78 66 84 86Q74 108 58 92Q50 80 50 62Z', K), e(24, 40, 7, 7, Y), e(76, 40, 7, 7, Y), l('M48 40Q44 24 36 18M52 40Q56 24 64 18'), e(50, 66, 5, 28, N)],
+    'てんとうむし': [l('M40 24Q34 12 26 14M60 24Q66 12 74 14M14 56L4 50M14 74H3M20 92L10 100M86 56L96 50M86 74H97M80 92L90 100'), e(50, 36, 22, 18, D), e(50, 72, 38, 36, R), l('M50 36V108'), e(42, 32, 4, 4, W), e(58, 32, 4, 4, W), e(32, 60, 6, 6, D), e(68, 60, 6, 6, D), e(30, 82, 6, 6, D), e(70, 82, 6, 6, D)],
+    'くじら': [l('M42 42V28M42 28Q30 12 24 24M42 28Q54 12 60 24'), p('M4 76Q4 44 42 44Q70 46 76 70Q88 70 82 48Q80 40 90 46Q100 52 96 74Q90 104 46 104Q6 104 4 76Z', B), p('M5 82Q36 92 62 82Q58 102 40 104Q10 104 5 82Z', W), d(24, 68)],
+    'でんしゃ': [p('M20 18Q20 10 30 10H70Q80 10 80 18V96H20Z', LG), p('M28 26H72V54H28Z', S), l('M50 26V54'), p('M20 62H80V72H20Z', W), e(32, 83, 6, 6, Y), e(68, 83, 6, 6, Y), p('M38 78H62V88H38Z', D), l('M28 96L16 114M72 96L84 114M22 105H78')],
+    'ひこうき': [p('M42 56L24 18H36L64 56Z', S), p('M10 58L4 34H16L28 54Z', B), p('M10 56H74Q96 58 97 68Q96 78 78 78H26Q12 76 10 56Z', W), p('M44 68L28 102H40L66 68Z', S), e(48, 63, 3.4, 3.4, S), e(59, 63, 3.4, 3.4, S), e(70, 63, 3.4, 3.4, S), l('M82 60V68H96')],
+    'ふね': [p('M26 50H74V76H26Z', W), p('M44 22H60V50H44Z', R), l('M44 32H60'), e(37, 63, 5, 5, S), e(52, 63, 5, 5, S), e(66, 63, 5, 5, S), p('M4 74H96L82 102H18Z', B), l('M2 110Q14 102 26 110Q38 118 50 110Q62 102 74 110Q86 118 98 110')],
+    'ロケット': [p('M40 88H60L50 116Z', O), p('M32 60L12 88V100L36 88Z', R), p('M68 60L88 88V100L64 88Z', R), p('M50 4Q76 32 66 90H34Q24 32 50 4Z', W), p('M50 4Q64 18 67 36H33Q36 18 50 4Z', R), e(50, 52, 10, 10, S)],
+    'ハンバーガー': [p('M12 80H88Q88 102 74 102H26Q12 102 12 80Z', O), p('M10 70H90V82H10Z', N), p('M10 60H90L78 74L66 64L52 74L38 64L24 74Z', Y), p('M6 60Q12 48 22 56Q32 46 42 56Q52 46 62 56Q72 46 80 56Q90 48 94 60Q50 68 6 60Z', LG), p('M12 52Q14 18 50 18Q86 18 88 52Z', O), d(36, 34, 1.8), d(50, 28, 1.8), d(64, 34, 1.8), d(44, 42, 1.8), d(57, 42, 1.8)],
+    'おしろ': [p('M22 56H78V108H22Z', F), p('M8 46H30V108H8Z', W), p('M70 46H92V108H70Z', W), p('M19 14L34 46H4Z', B), p('M81 14L96 46H66Z', B), p('M38 34H62V58H38Z', W), p('M50 6L66 34H34Z', R), p('M40 108V88Q50 72 60 88V108Z', N), e(19, 62, 4, 5, S), e(81, 62, 4, 5, S), e(50, 46, 4, 5, S)],
+    'ロボット': [l('M50 18V8'), e(50, 7, 4, 4, R), l('M28 70L12 84M72 70L88 84'), e(11, 87, 6, 6, Y), e(89, 87, 6, 6, Y), p('M34 98H46V114H34Z', H), p('M54 98H66V114H54Z', H), p('M26 18H74V54H26Z', H), p('M28 58H72V98H28Z', S), e(39, 34, 6, 6, Y), e(61, 34, 6, 6, Y), d(39, 34, 2), d(61, 34, 2), l('M38 46H62M46 43V49M54 43V49'), e(42, 74, 5, 5, R), p('M54 69H64V80H54Z', W)],
+    'かいじゅう': [p('M70 104Q98 106 96 82Q84 92 72 82Z', G), p('M26 26L16 34L24 44L14 54L24 64L16 76L28 84Z', O), p('M26 104V40Q26 12 52 12Q78 12 78 40V104Z', G), p('M40 68Q52 60 64 68V104H40Z', LG), e(43, 34, 6, 7, W), e(63, 34, 6, 7, W), d(44, 35, 2.6), d(62, 35, 2.6), p('M34 48H72Q70 60 53 60Q36 60 34 48Z', R), p('M40 48L44 54L48 48Z', W), p('M58 48L62 54L66 48Z', W), e(32, 107, 9, 6, G), e(70, 107, 9, 6, G), p('M28 70L18 78L30 80Z', G), p('M76 70L88 78L76 80Z', G)],
+    'きょうりゅう': [p('M4 92Q22 90 26 74Q34 54 56 62Q64 60 62 38Q58 14 78 14Q98 16 97 30Q96 40 80 40Q82 74 72 90V110H60V94H42V110H30V92Q18 100 4 92Z', LG), d(80, 24), l('M97 32H84'), e(44, 74, 4, 4, G), e(56, 78, 4, 4, G), e(70, 58, 3.4, 3.4, G)],
+    'サンタ': person({ wear: R, sleeve: R, mid: [p('M34 82H66V90H34Z', D), p('M46 81H54V91H46Z', Y)], hair: [p('M30 34Q38 2 74 14L70 34Z', R), e(76, 17, 6, 6, W), p('M26 30H74V38H26Z', W), p('M28 48Q32 82 50 82Q68 82 72 48Q60 58 50 54Q40 58 28 48Z', W)], face: [e(50, 51, 4, 3.4, R)] }),
+    'おに': person({ skin: R, wear: R, legs: R, mid: [p('M33 82H67L64 102L54 94H46L36 102Z', Y), l('M42 84L45 91M56 84L59 91')], back: [p('M34 30L36 6L46 26Z', Y), p('M66 30L64 6L54 26Z', Y)], hair: [p('M28 40Q22 26 34 26Q38 16 50 20Q62 16 66 26Q78 26 72 40Q62 30 50 32Q38 30 28 40Z', D)], face: [l('M37 40L45 43M63 40L55 43'), p('M42 52H58Q56 60 50 60Q44 60 42 52Z', W)] }),
+    'にんじゃ': person({ wear: B, mid: [p('M34 82H66V89H34Z', R)], hair: [p('M28 46Q26 22 50 22Q74 22 72 46Q50 32 28 46Z', B), p('M28 46Q50 58 72 46Q72 66 50 66Q28 66 28 46Z', B)], face: [l('M36 40L45 42M64 40L55 42')], back: [p('M70 30L90 20L86 34L94 40L72 38Z', R), l('M70 74L94 48')] }).filter(function (s) { return s[0] !== 'b'; }),
+    'うちゅうじん': [l('M36 20L28 6M64 20L72 6'), e(27, 6, 4, 4, Y), e(73, 6, 4, 4, Y), l('M36 80L18 92M64 80L82 92'), p('M38 74H62L68 108H54L50 98L46 108H32Z', V), p('M50 78C20 74 10 44 22 28C34 12 66 12 78 28C90 44 80 74 50 78Z', LG), p('M24 40Q40 38 44 56Q26 58 24 40Z', D), p('M76 40Q60 38 56 56Q74 58 76 40Z', D), l('M44 66Q50 70 56 66')],
+    'おひめさま': person({ wear: K, skirt: 'M38 64H62L82 112H18Z', back: [p('M28 40Q14 74 30 84H70Q86 74 72 40Z', Y)], hair: [p('M28 44Q26 20 50 20Q74 20 72 44Q62 32 50 34Q38 32 28 44Z', Y), p('M34 24L32 6L42 14L50 4L58 14L68 6L66 24Z', O)], front: [l('M27 92Q38 100 50 92Q62 100 73 92')] }),
+    'まじょ': person({ wear: V, skirt: 'M38 64H62L78 112H22Z', back: [p('M28 44L20 78L34 72Z', O), p('M72 44L80 78L66 72Z', O), l('M80 60L90 114'), p('M86 96L78 116H102L96 94Z', Y)], hair: [p('M34 28L56 0L66 28Z', V), e(50, 30, 34, 7, V)] })
   };
 });
 // 絵を描く部分。画面の紙・額縁・保存する画像が、すべて同じ関数を通る。
@@ -462,11 +598,41 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     ctx.lineWidth = s.w;
     ctx.stroke();
   }
-  // 紙と絵。ctx は紙の座標（1000×1200）に合わせてあること
-  function paper(ctx, strokes, partial) {
+  // --- 見本。保存する画像には入れない ---
+  function shape(s) {
+    var q;
+    if (s[0] === 'p' || s[0] === 'l') return new Path2D(s[1]);
+    q = new Path2D(); q.ellipse(s[1], s[2], s[3], s[0] === 'e' ? s[4] : s[3], 0, 0, Math.PI * 2);
+    return q;
+  }
+  // 見本を紙の大きさの1枚にする。lines なら、色のない線だけの絵
+  function sampleSheet(names, lines) {
+    var c = document.createElement('canvas'), g;
+    c.width = W; c.height = H; g = c.getContext('2d');
+    g.lineCap = g.lineJoin = 'round';
+    names.forEach(function (name, i) {
+      var k = names.length > 1 ? 4.7 : 8.6, x = names.length > 1 ? 20 + i * 490 : 70, y = names.length > 1 ? 330 : 84;
+      g.setTransform(k, 0, 0, k, x, y);
+      g.lineWidth = names.length > 1 ? 2.2 : 1.6;
+      Dopa.samples[name].forEach(function (s) {
+        var t = s[0], q = shape(s);
+        if (lines && t === 'b') return;
+        g.strokeStyle = '#23212b';
+        if (lines && t !== 'd' && !(t === 'e' && s[5] === '#23212b')) g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = t === 'e' ? s[5] : t === 'p' ? s[2] : t === 'd' ? '#23212b' : s[4];
+        if (t !== 'l') g.fill(q);
+        g.globalCompositeOperation = 'source-over';
+        if (t !== 'd' && t !== 'b') g.stroke(q);
+      });
+    });
+    return c;
+  }
+  // 紙と絵。ctx は紙の座標（1000×1200）に合わせてあること。under は絵の下にうっすら敷く見本
+  function paper(ctx, strokes, partial, under) {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     ctx.fillStyle = '#fffefa'; ctx.fillRect(0, 0, W, H);
+    if (under) { ctx.globalAlpha = 0.16; ctx.drawImage(under, 0, 0); ctx.globalAlpha = 1; }
     strokes.forEach(function (s) { stroke(ctx, s); });
     if (partial) stroke(ctx, partial.s, partial.upto);
     ctx.restore();
@@ -601,7 +767,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     return { v: 1, id: 'sample', at: 0, title: 'おたんじょうびの ねこ', theme: { level: 'normal', text: 'おたんじょうびの「ねこ」' }, names: ['あか', 'あお', 'きいろ'], strokes: s };
   }
 
-  Dopa.art = { stroke: stroke, paper: paper, texture: texture, framed: framed, image: image, sample: sample, FRAME: FRAME, dateText: dateText };
+  Dopa.art = { sampleSheet: sampleSheet, stroke: stroke, paper: paper, texture: texture, framed: framed, image: image, sample: sample, FRAME: FRAME, dateText: dateText };
 })();
 // 音は全部その場で合成する（外部のファイルなし）。最初に触るまでは鳴らない。
 (function () {
@@ -683,6 +849,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
       names: Array.isArray(p.names) ? p.names.slice(0, C.players.max).map(function (n) { return E.cut(n, C.nameMax); }) : [],
       level: ids.indexOf(p.level) >= 0 ? p.level : 'easy',
       per: C.strokes.choices.indexOf(p.per) >= 0 ? p.per : C.strokes.initial,
+      mihon: E.MIHON.some(function (m) { return m.value === p.mihon; }) ? p.mihon : 'soft',
       own: E.cut(p.own, C.themeMax), sound: p.sound !== false, frame: p.frame !== false,
       recent: Array.isArray(p.recent) ? p.recent.slice(-C.recentThemes) : []
     };
@@ -766,9 +933,14 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
       prefs.level = v; savePrefs(); $('own').hidden = v !== 'own';
       if (v === 'own') $('own').focus();
     });
+    options($('opt-mihon'), E.MIHON, prefs.mihon, function (v) { prefs.mihon = v; savePrefs(); showHint(); });
+    showHint();
     $('own').hidden = prefs.level !== 'own';
     $('own').value = prefs.own;
     showNames();
+  }
+  function showHint() {
+    $('mihon-hint').textContent = { soft: 'かみに うっすら でるよ。なぞっても いいよ。', peek: 'ボタンを おすと すこしだけ でるよ。', off: 'なにも みないで かくよ。' }[prefs.mihon];
   }
   function showNames() {
     var box = $('names');
@@ -786,6 +958,27 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
       l.appendChild(dot); l.appendChild(input); box.appendChild(l);
     })(i);
   }
+
+  // --- みほん ---
+  var guide = null, peekTimer = 0;
+  function makeGuide() {
+    var names = E.samplesFor(game.theme, Dopa.samples);
+    hidePeek();
+    guide = names.length && prefs.mihon !== 'off' ? { color: A.sampleSheet(names, false), line: A.sampleSheet(names, true) } : null;
+    $('look').hidden = !guide;
+  }
+  function soft() { return guide && prefs.mihon === 'soft' && play.dataset.phase === 'draw'; }
+  function showPeek() {
+    if (!guide || live) return;
+    var c = $('peek'), g;
+    if (c.classList.contains('on')) { hidePeek(); return; }
+    c.width = C.paper.w; c.height = C.paper.h; g = c.getContext('2d');
+    g.fillStyle = '#fffefa'; g.fillRect(0, 0, c.width, c.height); g.drawImage(guide.color, 0, 0);
+    $('flash').classList.remove('on');
+    c.classList.add('on');
+    clearTimeout(peekTimer); peekTimer = setTimeout(hidePeek, C.peekMs);
+  }
+  function hidePeek() { clearTimeout(peekTimer); $('peek').classList.remove('on'); }
 
   // --- あそぶ ---
   var game = null, starter = 0, tool = [], live = null, locked = 0;
@@ -805,6 +998,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   }
   function openPlay(phase) {
     go('play');
+    makeGuide();
     setPhase(phase);
     layoutPaper();
   }
@@ -828,8 +1022,9 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     $('turn-mark').textContent = Array.from(game.names[i])[0];
     $('turn-mark').style.background = C.marks[i];
     $('turn-mark').hidden = done;
+    $('turn-name').style.textAlign = done ? 'center' : '';
     $('turn-name').textContent = done ? 'みんなで かんせい！' : game.names[i] + ' の ばん';
-    $('turn-left').textContent = done ? '' : 'あと ' + (game.total - game.strokes.length) + 'かい';
+    $('turn-left').textContent = done ? '' : 'あと ' + (game.total - game.strokes.length);
     $('undo').disabled = !game.canUndo;
     $('ink').style.transform = 'none';
     if (!done) showTools();
@@ -873,7 +1068,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   function drawBase() {
     var b = base.getContext('2d');
     b.setTransform(scale, 0, 0, scale, 0, 0);
-    A.paper(b, game.strokes);
+    A.paper(b, game.strokes, null, soft() ? guide.color : null);
     drawPaper();
   }
   function drawPaper() {
@@ -884,6 +1079,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     // かいているあいだの「ぬる」は、うすく見せる
     if (live) A.stroke(p, live.s, live.s.t === 'fill' ? live.s.p.length - 1 : 0);
     A.texture(p);
+    if (soft()) { p.globalAlpha = 0.3; p.drawImage(guide.line, 0, 0); p.globalAlpha = 1; }
   }
   function at(e) {
     var r = paper.getBoundingClientRect();
@@ -900,6 +1096,7 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     try { paper.setPointerCapture(e.pointerId); } catch (x) { /* 使えない端末では何もしない */ }
     $('undo').disabled = true;
     $('flash').classList.remove('on');
+    hidePeek();
     S.drawStart();
     drawPaper();
   }
@@ -926,8 +1123,8 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
     live = null;
     S.drawEnd();
     store(KEY.game, game);
+    if (E.isDone(game)) { setPhase('finish'); drawBase(); S.done(); return; }
     drawBase();
-    if (E.isDone(game)) { setPhase('finish'); S.done(); return; }
     showTurn();
     announce();
   }
@@ -1082,8 +1279,9 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   });
   on('start', function () { starter = 0; start(); });
   $('own').addEventListener('input', function () { prefs.own = E.cut($('own').value, C.themeMax); savePrefs(); });
-  on('take', function () { setPhase('draw'); announce(); });
-  on('reroll', function () { game = Object.assign({}, game, { theme: newTheme() }); setPhase('reveal'); S.theme(); });
+  on('take', function () { setPhase('draw'); drawBase(); announce(); });
+  on('look', showPeek);
+  on('reroll', function () { game = Object.assign({}, game, { theme: newTheme() }); makeGuide(); setPhase('reveal'); S.theme(); });
   on('speak', speak);
   on('undo', undo);
   on('undo-last', undo);

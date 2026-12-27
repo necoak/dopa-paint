@@ -10,3 +10,4 @@
 - 変えたら `node tools/build.mjs` → `node --test tests/` を通し、`dist/index.html` も一緒にコミットする。見た目は幅320と390で確かめる
 - 版は `CONFIG.version`。上げ方はシリーズの G-09（小さな直しは3つめ、新しい遊びは2つめ）。`main` に入れると、次の公開で外に出る。ハブ（`necoak/dopa-games` の `data/games.json`）の版も合わせる
 - `main` に入れるのと PR を作るのは、ユーザーが頼んだときだけ
+- `main` は GitHub で保護されている（削除・強制 push・プルリクエストなしの push を止める）。`main` には直接 push しない。`main` に入れるのは、作業ブランチからのプルリクエストで

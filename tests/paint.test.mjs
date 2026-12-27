@@ -64,6 +64,20 @@ test('見本：絵になるお題には必ず見本があり、使わない見�
   assert.deepEqual(E.samplesFor({ level: 'easy', text: 'x', who: ['constructor', 3] }, S), []);
 });
 
+test('途中で完成にできて、つづきにも戻れる', () => {
+  let g = game();
+  assert.equal(E.finishEarly(g), g, '1画もないときは終われない');
+  g = E.addStroke(E.addStroke(g, line), line);
+  const end = E.finishEarly(g);
+  assert.ok(E.isDone(end) && E.validGame(JSON.parse(JSON.stringify(end))));
+  assert.equal(E.addStroke(end, line).strokes.length, 2, '終わったあとは足せない');
+  assert.ok(E.validWork(E.toWork(end, 'x', 1)));
+  assert.equal(E.awards(E.toWork(end, 'x', 1)).filter(Boolean).length, 3, '描いていない人にも賞');
+  const again = E.reopen(end);
+  assert.ok(!E.isDone(again));
+  assert.equal(E.current(again), 2, '順番はそのまま');
+});
+
 test('反応：見本に沿えば拍手、外れれば笑い、点は笑わない', () => {
   // 見本は y=500 の横線
   const probe = (x, y) => ({ dist: Math.abs(y - 500), inside: false });
@@ -109,6 +123,8 @@ test('保存したものを読み直せて、壊れたものは受けつけな�
   g = E.addStroke(g, line);
   assert.ok(E.validGame(JSON.parse(JSON.stringify(g))));
   assert.ok(!E.validGame({ ...g, first: 9 }));
+  // 前の版の描きかけ（ひとり8回）も読める
+  assert.ok(E.validGame({ ...g, per: 8, total: g.names.length * 8 }));
   while (!E.isDone(g)) g = E.addStroke(g, line);
   const w = JSON.parse(JSON.stringify(E.toWork(g, 'x', 1)));
   assert.ok(E.validWork(w));

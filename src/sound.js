@@ -75,9 +75,9 @@
     });
     g.connect(a.destination); o.start(t); o.stop(t + len + 0.1);
   }
-  function laugh(a) {
+  function laugh(a, times) {
     [[210, 0], [290, 0.05], [360, 0.1]].forEach(function (p) {
-      for (var i = 0; i < 5; i++) {
+      for (var i = 0; i < times; i++) {
         var at = p[1] + i * 0.16, f = p[0] * (1.12 - i * 0.06);
         burst(a, a.currentTime + at, 0.05, 1600, 0.7, 0.05);
         voice(a, at + 0.02, 0.12, f * 1.08, f * 0.92, [850, 1350], 0.3);
@@ -87,8 +87,14 @@
   function ooh(a) { [175, 220, 277, 330].forEach(function (f, i) { voice(a, i * 0.02, 0.75, f * 0.92, f * 1.1, [430, 820], 0.22); }); }
 
   Dopa.sound = {
-    // 1画ごとの反応
-    react: function (kind) { var a = ready(); if (!a) return; if (kind === 'good') clap(a, 0.9, 5); else if (kind === 'funny') laugh(a); else ooh(a); },
+    // 1画ごとの反応。big は観客が顔を出したとき。ふだんは短く
+    react: function (kind, big) {
+      var a = ready(); if (!a) return;
+      if (kind === 'good') clap(a, big ? 0.9 : 0.4, big ? 5 : 3);
+      else if (kind === 'funny') laugh(a, big ? 5 : 2);
+      else if (big) ooh(a);
+      else tone(660, 0, 0.12, 0.08);
+    },
     drum: function (sec) {
       var a = ready(); if (!a) return;
       for (var t = 0; t < sec; t += 0.045) burst(a, a.currentTime + t, 0.07, 210, 0.9, 0.45 + 0.75 * t / sec);

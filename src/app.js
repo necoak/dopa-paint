@@ -24,7 +24,7 @@
       count: p.count >= C.players.min && p.count <= C.players.max ? Math.floor(p.count) : C.players.initial,
       names: Array.isArray(p.names) ? p.names.slice(0, C.players.max).map(function (n) { return E.cut(n, C.nameMax); }) : [],
       level: ids.indexOf(p.level) >= 0 ? p.level : 'easy',
-      per: C.strokes.choices.indexOf(p.per) >= 0 ? p.per : C.strokes.initial,
+      each: C.strokes.choices.indexOf(p.each) >= 0 ? p.each : C.strokes.initial,   // 0.2 までは per（初めが5回で多すぎた）
       mihon: E.MIHON.some(function (m) { return m.value === p.mihon; }) ? p.mihon : 'soft',
       own: E.cut(p.own, C.themeMax), sound: p.sound !== false, frame: p.frame !== false,
       recent: Array.isArray(p.recent) ? p.recent.slice(-C.recentThemes) : []
@@ -104,7 +104,7 @@
     var counts = [];
     for (var i = C.players.min; i <= C.players.max; i++) counts.push({ label: i + 'にん', value: i });
     options($('opt-count'), counts, prefs.count, function (v) { prefs.count = v; savePrefs(); showNames(); });
-    options($('opt-per'), C.strokes.choices.map(function (n) { return { label: n + 'かい', value: n }; }), prefs.per, function (v) { prefs.per = v; savePrefs(); });
+    options($('opt-per'), C.strokes.choices.map(function (n) { return { label: n + 'かい', value: n }; }), prefs.each, function (v) { prefs.each = v; savePrefs(); });
     options($('opt-level'), E.LEVELS.map(function (l) { return { label: l.label, value: l.id }; }), prefs.level, function (v) {
       prefs.level = v; savePrefs(); $('own').hidden = v !== 'own';
       if (v === 'own') $('own').focus();
@@ -158,7 +158,7 @@
   function hidePeek() { clearTimeout(peekTimer); $('peek').classList.remove('on'); }
 
   // --- 観客の反応 ---
-  var CROWD = ['ねこ', 'くま', 'うさぎ', 'いぬ', 'さる'], faces = {}, laughed = {}, cheers = 0;
+  var CROWD = ['ねこ', 'くま', 'うさぎ', 'いぬ', 'さる'], faces = {}, laughed = {}, cheers = 0, quiet = 0;
   function fillCrowd(box, mood, n) {
     var list = faces[mood] = faces[mood] || CROWD.map(function (name) { return A.spectator(name, mood); });
     box.textContent = '';
@@ -168,6 +168,7 @@
       box.appendChild(c);
     }
   }
+  // ふだんは「つぎは」の札に一言だけ。観客は、たまに（と、最後の1画に）顔を出す。戻り値は札に出す一言
   function react(s) {
     var kind = E.judge(s, soft() ? guide.probe : null), box = $('react'), words;
     // 同じ人が続けて笑われないようにする
@@ -175,10 +176,17 @@
     laughed[s.n] = kind === 'funny';
     cheers++;
     words = E.CHEERS[kind];
+    quiet++;
+    if (!E.isDone(game) && (kind === 'oh' || quiet < Math.max(C.crowdEvery, game.names.length))) {
+      S.react(kind, false);
+      return { kind: kind, text: words[cheers % words.length] };
+    }
+    quiet = 0;
     $('react-say').textContent = words[cheers % words.length];
     fillCrowd($('crowd'), kind, 4);
     box.className = 'react ' + kind; void box.offsetWidth; box.classList.add('on');
-    S.react(kind);
+    S.react(kind, true);
+    return null;
   }
   function hideReact() { $('react').className = 'react'; }
 
@@ -193,9 +201,9 @@
     return t;
   }
   function start() {
-    game = E.createGame({ names: E.cleanNames(prefs.names, prefs.count), per: prefs.per, theme: newTheme(), first: starter });
+    game = E.createGame({ names: E.cleanNames(prefs.names, prefs.count), per: prefs.each, theme: newTheme(), first: starter });
     tool = game.names.map(function (n, i) { return { c: C.marks[i] === '#e23b32' ? 1 : [1, 7, 3, 5, 8, 9][i], w: 1, fill: false }; });
-    laughed = {};
+    laughed = {}; quiet = 0;
     openPlay('reveal');
     S.theme();
   }
@@ -226,9 +234,11 @@
     $('turn-mark').style.background = C.marks[i];
     $('turn-mark').hidden = done;
     $('turn-name').style.textAlign = done ? 'center' : '';
-    $('turn-name').textContent = done ? 'みんなで かんせい！' : game.names[i] + ' の ばん';
-    $('turn-left').textContent = done ? '' : 'あと ' + (game.total - game.strokes.length);
+    $('turn-name').textContent = done ? 'みんなで かんせい！' : game.names[i];
+    $('turn-left').textContent = done ? '' : 'の ばん・あと ' + (game.total - game.strokes.length);
     $('undo').disabled = !game.canUndo;
+    $('end').disabled = !game.strokes.length;
+    $('undo-last').hidden = !!game.ended; $('reopen').hidden = !game.ended;
     $('ink').style.transform = 'none';
     if (!done) showTools();
   }
@@ -282,7 +292,7 @@
     // かいているあいだの「ぬる」は、うすく見せる
     if (live) A.stroke(p, live.s, live.s.t === 'fill' ? live.s.p.length - 1 : 0);
     A.texture(p);
-    if (soft()) { p.globalAlpha = 0.3; p.drawImage(guide.line, 0, 0); p.globalAlpha = 1; }
+    if (soft()) { p.globalAlpha = C.guide.line; p.drawImage(guide.line, 0, 0); p.globalAlpha = 1; }
   }
   function at(e) {
     var r = paper.getBoundingClientRect();
@@ -325,17 +335,18 @@
     game = E.addStroke(game, live.s);
     live = null;
     S.drawEnd();
-    react(game.strokes[game.strokes.length - 1]);
+    var say = react(game.strokes[game.strokes.length - 1]);
     store(KEY.game, game);
     if (E.isDone(game)) { setPhase('finish'); drawBase(); return; }
     drawBase();
     showTurn();
-    announce();
+    announce(say);
   }
-  function announce() {
+  function announce(say) {
     var i = E.current(game), f = $('flash'), s = document.createElement('span'), b = document.createElement('b');
     locked = Date.now() + 450;
     f.textContent = '';
+    if (say) { var em = document.createElement('em'); em.className = say.kind; em.textContent = say.text; f.appendChild(em); }
     s.textContent = game.strokes.length ? 'つぎは' : 'さいしょは'; b.textContent = game.names[i]; s.appendChild(b); s.style.setProperty('--c', C.marks[i]);
     f.appendChild(s);
     f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
@@ -348,6 +359,20 @@
     store(KEY.game, game);
     if (play.dataset.phase === 'finish') setPhase('draw'); else showTurn();
     drawBase();
+  }
+
+  // 途中で「かんせい」。まちがえて押しても、つづきに戻れるので確認は出さない
+  function finishNow() {
+    if (live || !game.strokes.length) return;
+    hidePeek(); hideReact(); $('flash').classList.remove('on');
+    game = E.finishEarly(game);
+    store(KEY.game, game);
+    setPhase('finish'); drawBase();
+  }
+  function reopen() {
+    game = E.reopen(game);
+    store(KEY.game, game);
+    setPhase('draw'); drawBase(); announce();
   }
 
   // お題の読み上げ。端末の中の声だけを使う（通信する声は使わない）
@@ -562,6 +587,8 @@
   on('speak', speak);
   on('undo', undo);
   on('undo-last', undo);
+  on('end', finishNow);
+  on('reopen', reopen);
   on('hang', hang);
   on('finale-next', function () { if ($('finale').dataset.step === 'joy') openWork(shown, true); else joy(); });
   on('quit', function () {

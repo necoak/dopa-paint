@@ -117,7 +117,7 @@
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     ctx.fillStyle = '#fffefa'; ctx.fillRect(0, 0, W, H);
-    if (under) { ctx.globalAlpha = 0.16; ctx.drawImage(under, 0, 0); ctx.globalAlpha = 1; }
+    if (under) { ctx.globalAlpha = Dopa.engine.CONFIG.guide.fill; ctx.drawImage(under, 0, 0); ctx.globalAlpha = 1; }
     strokes.forEach(function (s) { stroke(ctx, s); });
     if (partial) stroke(ctx, partial.s, partial.upto);
     ctx.restore();

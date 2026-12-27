@@ -72,12 +72,17 @@ input::placeholder { color: var(--dim); opacity: 1; }
 .theme { flex: 1; min-width: 0; text-align: center; font-weight: 800; font-size: 1.05rem; line-height: 1.25; word-break: auto-phrase; text-wrap: balance; }
 .now { display: flex; gap: .5rem; height: 3.1rem; flex: none; }
 .look { background: var(--yellow); color: var(--ink); border-color: var(--yellow); border-radius: 1.5rem; }
-.play:not([data-phase="draw"]) .look { display: none; }
+.end { background: var(--card); color: var(--ink); border-radius: 1.5rem; }
+.end:disabled { visibility: visible; opacity: .4; }
+.now .mini { padding: 0 .85rem; }
+.play:not([data-phase="draw"]) .now .mini { display: none; }
 .hint { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; font-size: .85rem; margin-top: .4rem; }
-.turn { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; background: var(--card); color: var(--ink); border-radius: 1.5rem; padding: .3rem .9rem .3rem .35rem; }
+.turn { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; background: var(--card); color: var(--ink); border-radius: 1.5rem; padding: .3rem .7rem .3rem .35rem; }
 .turn b { flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; color: #fff; font-size: 1.2rem; }
-.turn strong { flex: 1; min-width: 0; font-size: 1.2rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.turn span { color: var(--dim); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.turn p { flex: 1; min-width: 0; line-height: 1.2; }
+.turn strong { display: block; font-size: 1.1rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn span { display: block; color: var(--dim); font-weight: 700; font-size: .8rem; white-space: nowrap; }
+.turn span:empty { display: none; }
 .easel { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; perspective: 900px; }
 .board { position: relative; border: 8px solid #b9803a; border-radius: 8px; box-shadow: 0 10px 24px rgba(20, 0, 10, .5); transition: transform .6s cubic-bezier(.2, .8, .3, 1); background: #fffefa; }
 .board canvas { display: block; touch-action: none; cursor: crosshair; }
@@ -90,7 +95,10 @@ input::placeholder { color: var(--dim); opacity: 1; }
 }
 .flash b { display: block; white-space: nowrap; }
 .flash span { padding: .5rem 1.4rem; border-radius: 2rem; background: var(--c, var(--ink)); }
-.flash.on { animation: flash 1.1s ease-out; }
+.flash em { justify-self: center; font-style: normal; font-size: 1.3rem; background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 1.2rem; padding: 0 .9rem; margin-bottom: -.35rem; z-index: 1; white-space: nowrap; }
+.flash em.good { background: var(--yellow); }
+.flash em.funny { background: #ff86b0; transform: rotate(-4deg); }
+.flash.on { animation: flash .9s ease-out; }
 @keyframes flash { 0% { opacity: 0; transform: scale(.7); } 14% { opacity: 1; transform: scale(1.05); } 24% { transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
 
 /* 観客の反応。紙の下のはしから顔を出す。指のじゃまはしない */
@@ -219,10 +227,13 @@ dialog p { margin-bottom: 1rem; word-break: auto-phrase; text-wrap: balance; }
   .awards.many li { font-size: .72rem; }
   .sizes { gap: .1rem; }
   .undo { font-size: .85rem; padding: 0 .5rem; }
-  .look { padding: 0 .7rem; }
+  .now { gap: .35rem; }
+  .now .mini { padding: 0 .55rem; font-size: .85rem; }
   .turn strong { font-size: 1rem; }
-  .turn { gap: .3rem; padding-right: .6rem; }
-  .turn span { font-size: .75rem; }
+  .turn { gap: .35rem; padding-right: .5rem; }
+  .turn b { width: 2.1rem; height: 2.1rem; font-size: 1.05rem; }
+  .turn span { font-size: .72rem; }
+  .flash em { font-size: 1.1rem; }
   .sizes .fill { padding: 0 .4rem; }
   .flash { font-size: 1.4rem; }
   .lead { font-size: .9rem; }

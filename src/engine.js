@@ -6,10 +6,12 @@
   'use strict';
 
   var CONFIG = {
-    version: '0.3',
+    version: '0.3.1',
     paper: { w: 1000, h: 1200 },      // 絵の座標。保存も画像もこの座標で持つ
     players: { min: 2, max: 6, initial: 3 },
-    strokes: { choices: [3, 5, 8], initial: 5 },
+    strokes: { choices: [2, 3, 5], initial: 3, max: 8 },   // max は、前の版の描きかけを読むため
+    guide: { fill: 0.08, line: 0.13 },   // うっすら出す見本の濃さ
+    crowdEvery: 4,                    // 観客が顔を出すのは、早くても4画に1回
     ink: 2600,                        // 1画で引ける長さ（紙の幅が1000）
     peekMs: 3000,                     // 「みほん」を押して見える時間
     judge: { near: 48, good: 0.62, funny: 0.34, dot: 60 },   // 1画の見どころ。near は見本の線からの近さ
@@ -114,7 +116,10 @@
   }
   function turnOf(g, n) { return (g.first + n) % g.names.length; }
   function current(g) { return turnOf(g, g.strokes.length); }
-  function isDone(g) { return g.strokes.length >= g.total; }
+  function isDone(g) { return !!g.ended || g.strokes.length >= g.total; }
+  // 途中で「かんせい」にする。reopen でつづきに戻せる
+  function finishEarly(g) { return isDone(g) || !g.strokes.length ? g : Object.assign({}, g, { ended: true }); }
+  function reopen(g) { return Object.assign({}, g, { ended: false }); }
   function addStroke(g, s) {
     if (isDone(g)) return g;
     var stroke = { t: s.t, c: s.c, w: s.w, p: s.p, n: current(g) };
@@ -230,7 +235,7 @@
       w.strokes.every(function (s) { return validStroke(s, w.names.length); });
   }
   function validGame(g) {
-    return !!g && g.v === 1 && validNames(g.names) && g.names.length >= CONFIG.players.min && CONFIG.strokes.choices.indexOf(g.per) >= 0 &&
+    return !!g && g.v === 1 && validNames(g.names) && g.names.length >= CONFIG.players.min && Number.isInteger(g.per) && g.per >= 1 && g.per <= CONFIG.strokes.max &&
       g.total === g.names.length * g.per && Number.isInteger(g.first) && g.first >= 0 && g.first < g.names.length &&
       !!g.theme && typeof g.theme.text === 'string' && Array.isArray(g.strokes) && g.strokes.length <= g.total &&
       g.strokes.every(function (s) { return validStroke(s, g.names.length); });
@@ -238,7 +243,7 @@
 
   return {
     CONFIG: CONFIG, LEVELS: LEVELS, MIHON: MIHON, SUBJECTS: SIMPLE.concat(WHO, THING), samplesFor: samplesFor, CHEERS: CHEERS, judge: judge, awards: awards, rng: rng, drawTheme: drawTheme, levelLabel: levelLabel, cut: cut, cleanNames: cleanNames,
-    createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, addStroke: addStroke, undo: undo, extend: extend,
+    createGame: createGame, turnOf: turnOf, current: current, isDone: isDone, finishEarly: finishEarly, reopen: reopen, addStroke: addStroke, undo: undo, extend: extend,
     toWork: toWork, validWork: validWork, validGame: validGame
   };
 });
